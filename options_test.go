@@ -47,32 +47,43 @@ func TestParseArgsErrors(t *testing.T) {
 }
 
 func TestChoose(t *testing.T) {
-	names := []string{"base", "go", "node"}
-	for input, want := range map[string]string{
-		"\n":        "base",
-		"3\n":       "node",
-		"9\nx\n2\n": "go",
-	} {
-		got, err := choose(bufio.NewReader(strings.NewReader(input)), io.Discard, "Flavour", names, "base")
-		if err != nil || got != want {
-			t.Errorf("input %q: got %q, %v; want %q", input, got, err, want)
+	const up, down = "\x1b[A", "\x1b[B"
+	tests := []struct{ name, keys, want string }{
+		{"enter picks the default", "\n", "go"},
+		{"down", down + "\n", "node"},
+		{"up", up + "\n", "base"},
+		{"wraps at the bottom", down + down + "\n", "base"},
+		{"wraps at the top", up + up + "\n", "node"},
+		{"application mode arrows", "\x1bOB\n", "node"},
+		{"carriage return", down + "\r", "node"},
+		{"other keys do nothing", "x3\x1b[Z\x1b[C\x1b[3~" + down + "\n", "node"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := choose(bufio.NewReader(strings.NewReader(tt.keys)), io.Discard, "Flavour", []string{"base", "go", "node"}, "go")
+			if err != nil || got != tt.want {
+				t.Errorf("got %q, %v; want %q", got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestChooseCancels(t *testing.T) {
+	for name, keys := range map[string]string{"end of input": "", "Ctrl-C": "\x03", "Ctrl-D": "\x04"} {
+		if got, err := choose(bufio.NewReader(strings.NewReader(keys)), io.Discard, "Flavour", []string{"base"}, "base"); err == nil {
+			t.Errorf("%s: got %q, want an error", name, got)
 		}
 	}
 }
 
-func TestChooseStopsAtEndOfInput(t *testing.T) {
-	if got, err := choose(bufio.NewReader(strings.NewReader("")), io.Discard, "Flavour", []string{"base"}, "base"); err == nil {
-		t.Errorf("got %q, want an error", got)
-	}
-}
-
-func TestChooseOutput(t *testing.T) {
+func TestChooseShowsMenuThenAnswer(t *testing.T) {
 	var out strings.Builder
-	if _, err := choose(bufio.NewReader(strings.NewReader("\n")), &out, "Flavour", []string{"base", "go", "node"}, "base"); err != nil {
+	if _, err := choose(bufio.NewReader(strings.NewReader("\n")), &out, "Flavour", []string{"base", "go"}, "go"); err != nil {
 		t.Fatal(err)
 	}
-	want := "Flavour:\n  1) base (default)\n  2) go\n  3) node\n> "
-	if out.String() != want {
-		t.Errorf("got %q, want %q", out.String(), want)
+	for _, want := range []string{"Flavour:", "  base\n", "❯ go", "Flavour: go\n"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output %q does not contain %q", out.String(), want)
+		}
 	}
 }

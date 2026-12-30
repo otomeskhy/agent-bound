@@ -121,9 +121,11 @@ func askIfMissing(in *bufio.Reader, kind, value string, valid []string, def stri
 	if value != "" {
 		return value, nil
 	}
-	if !inTerminal() {
+	restore, err := rawTerminal()
+	if err != nil {
 		return "", fmt.Errorf("--%s is required when not running in a terminal", kind)
 	}
+	defer restore()
 	return choose(in, os.Stderr, strings.ToUpper(kind[:1])+kind[1:], valid, def)
 }
 
