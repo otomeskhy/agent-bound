@@ -166,10 +166,11 @@ func TestVolumeName(t *testing.T) {
 
 func TestRunArgs(t *testing.T) {
 	const project = "/Users/me/my shop"
-	got := runArgs(project, "node", "claude", "Me", "me@example.com", true, []string{"--continue"})
+	got := runArgs(project, "node", "claude", "Me", "me@example.com", "Europe/Amsterdam", true, []string{"--continue"})
 	want := []string{
 		"run", "--rm", "-it", "--init",
 		"--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+		"--pids-limit", "4096",
 		"--network", "agent-bound",
 		"--mount", "type=bind,source=/Users/me/my shop,target=/Users/me/my shop",
 		"--mount", "type=volume,source=" + volumeName(project, "claude") + ",target=/home/agent",
@@ -177,36 +178,94 @@ func TestRunArgs(t *testing.T) {
 		"-e", "TERM", "-e", "COLORTERM",
 		"-e", "GIT_AUTHOR_NAME=Me", "-e", "GIT_COMMITTER_NAME=Me",
 		"-e", "GIT_AUTHOR_EMAIL=me@example.com", "-e", "GIT_COMMITTER_EMAIL=me@example.com",
+		"-e", "TZ=Europe/Amsterdam",
 		"agent-bound/node-claude", "--continue",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
 
-	noGit := strings.Join(runArgs(project, "node", "claude", "", "", true, nil), " ")
-	if strings.Contains(noGit, "GIT_") {
-		t.Errorf("git variables passed without an identity: %s", noGit)
+	noGit := strings.Join(runArgs(project, "node", "claude", "", "", "", true, nil), " ")
+	if strings.Contains(noGit, "GIT_") || strings.Contains(noGit, "TZ") {
+		t.Errorf("variables passed without a value: %s", noGit)
 	}
 }
 
 func TestRunArgsWithoutTerminal(t *testing.T) {
-	got := runArgs("/Users/me/shop", "node", "claude", "", "", false, nil)
+	got := runArgs("/Users/me/shop", "node", "claude", "", "", "", false, nil)
 	if !slices.Contains(got, "-i") || slices.Contains(got, "-it") || slices.Contains(got, "-t") {
 		t.Errorf("want -i without -t: %q", got)
 	}
 }
 
-func TestInTerminalIsFalseForDevNull(t *testing.T) {
-	null, err := os.Open(os.DevNull)
-	if err != nil {
-		t.Fatal(err)
+func TestIsTerminalIsFalseForFiles(t *testing.T) {
+	for _, path := range []string{os.DevNull, filepath.Join(t.TempDir(), "out.txt")} {
+		f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o644)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if isTerminal(f) {
+			t.Errorf("%s counted as a terminal", path)
+		}
 	}
-	defer null.Close()
-	stdin := os.Stdin
-	defer func() { os.Stdin = stdin }()
-	os.Stdin = null
-	if inTerminal() {
-		t.Error("/dev/null counted as a terminal")
+}
+
+func TestTimeZone(t *testing.T) {
+	tests := []struct{ env, link, want string }{
+		{"Asia/Tbilisi", "/var/db/timezone/zoneinfo/Europe/Amsterdam", "Asia/Tbilisi"},
+		{"", "/var/db/timezone/zoneinfo/Europe/Amsterdam", "Europe/Amsterdam"},
+		{"", "/var/db/timezone/tz/2026f.1.0/zoneinfo/America/New_York", "America/New_York"},
+		{"", "/etc/other", ""},
+		{"", "", ""},
+	}
+	for _, tt := range tests {
+		if got := timeZone(tt.env, tt.link); got != tt.want {
+			t.Errorf("timeZone(%q, %q) = %q, want %q", tt.env, tt.link, got, tt.want)
+		}
+	}
+}
+
+func TestCheckDocker(t *testing.T) {
+	for _, tt := range []struct{ name, script, want string }{
+		{"working", "exit 0", ""},
+		{"failing", "echo 'permission denied' >&2; exit 1", "permission denied"},
+		{"silent", "exit 1", "Docker Desktop"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "docker"), []byte("#!/bin/sh\n"+tt.script+"\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", dir)
+			err := checkDocker()
+			if tt.want == "" {
+				if err != nil {
+					t.Errorf("got %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.want) || !strings.Contains(err.Error(), "Docker Desktop") {
+				t.Errorf("got %v, want %q and advice to start Docker Desktop", err, tt.want)
+			}
+		})
+	}
+	t.Run("not installed", func(t *testing.T) {
+		t.Setenv("PATH", t.TempDir())
+		if err := checkDocker(); err == nil || !strings.Contains(err.Error(), "not installed") {
+			t.Errorf("got %v", err)
+		}
+	})
+}
+
+func TestWantsHint(t *testing.T) {
+	for args, want := range map[string]bool{
+		"": true, "-c": true, "--continue": true,
+		"--version": false, "-p x": false, "-c -p x": false,
+	} {
+		if got := wantsHint(strings.Fields(args)); got != want {
+			t.Errorf("%q: got %v, want %v", args, got, want)
+		}
 	}
 }
 

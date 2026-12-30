@@ -152,7 +152,7 @@ func volumeName(project, agent string) string {
 	return fmt.Sprintf("agent-bound-%s-%s-%x", agent, folder, hash[:6])
 }
 
-func runArgs(project, flavour, agent, gitName, gitEmail string, terminal bool, agentArgs []string) []string {
+func runArgs(project, flavour, agent, gitName, gitEmail, zone string, terminal bool, agentArgs []string) []string {
 	interactive := "-i"
 	if terminal { // docker refuses -t without one
 		interactive = "-it"
@@ -160,6 +160,7 @@ func runArgs(project, flavour, agent, gitName, gitEmail string, terminal bool, a
 	args := []string{
 		"run", "--rm", interactive, "--init",
 		"--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+		"--pids-limit", "4096", // stops a fork bomb, far above normal use
 		"--network", network,
 		"--mount", "type=bind,source=" + project + ",target=" + project,
 		"--mount", "type=volume,source=" + volumeName(project, agent) + ",target=/home/agent",
@@ -172,6 +173,9 @@ func runArgs(project, flavour, agent, gitName, gitEmail string, terminal bool, a
 	if gitEmail != "" {
 		args = append(args, "-e", "GIT_AUTHOR_EMAIL="+gitEmail, "-e", "GIT_COMMITTER_EMAIL="+gitEmail)
 	}
+	if zone != "" {
+		args = append(args, "-e", "TZ="+zone)
+	}
 	args = append(args, imageName(flavour, agent))
 	return append(args, agentArgs...)
 }
@@ -182,4 +186,20 @@ func runArgs(project, flavour, agent, gitName, gitEmail string, terminal bool, a
 func resumeHint(project, flavour, agent string) string {
 	quoted := "'" + strings.ReplaceAll(project, "'", `'\''`) + "'"
 	return fmt.Sprintf("\nTo resume from your Mac, use:\n  agent-bound %s --flavour %s --agent %s -- -c\n", quoted, flavour, agent)
+}
+
+// wantsHint is false for runs like -- --version or -- -p "question", which
+// leave no conversation to go back to.
+func wantsHint(agentArgs []string) bool {
+	return len(agentArgs) == 0 || len(agentArgs) == 1 && (agentArgs[0] == "-c" || agentArgs[0] == "--continue")
+}
+
+// timeZone returns a name like Europe/Amsterdam: env if set, otherwise taken
+// from the file /etc/localtime links to. It is empty if neither gives one.
+func timeZone(env, link string) string {
+	if env != "" {
+		return env
+	}
+	_, zone, _ := strings.Cut(link, "/zoneinfo/")
+	return zone
 }

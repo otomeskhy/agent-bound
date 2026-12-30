@@ -75,11 +75,8 @@ func run(args []string) (int, error) {
 		return 0, err
 	}
 
-	if _, err := exec.LookPath("docker"); err != nil {
-		return 0, errors.New("docker is not installed")
-	}
-	if !dockerOK("version") {
-		return 0, errors.New("docker is not running; start Docker Desktop and try again")
+	if err := checkDocker(); err != nil {
+		return 0, err
 	}
 
 	steps := buildSteps(o.flavour, o.agent)
@@ -151,14 +148,23 @@ func askIfMissing(in *bufio.Reader, kind, value string, valid []string, def stri
 	return choose(in, os.Stderr, strings.ToUpper(kind[:1])+kind[1:], valid, def)
 }
 
-func inTerminal() bool {
+func isTerminal(f *os.File) bool {
 	cmd := exec.Command("stty", "-g") // fails without a terminal, also for /dev/null
-	cmd.Stdin = os.Stdin
+	cmd.Stdin = f
 	return cmd.Run() == nil
 }
 
-func dockerOK(args ...string) bool {
-	return exec.Command("docker", args...).Run() == nil
+func checkDocker() error {
+	if _, err := exec.LookPath("docker"); err != nil {
+		return errors.New("docker is not installed")
+	}
+	var stderr strings.Builder
+	cmd := exec.Command("docker", "version")
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("docker is not answering; is Docker Desktop started? %s", strings.TrimSpace(stderr.String()))
+	}
+	return nil
 }
 
 // imageCurrent reports whether the image exists and was built from the
@@ -199,8 +205,10 @@ func build(steps []buildStep, hash string, rebuild bool) error {
 }
 
 func runAgent(project string, o options) (int, error) {
-	terminal := inTerminal()
-	cmd := exec.Command("docker", runArgs(project, o.flavour, o.agent, gitConfig(project, "user.name"), gitConfig(project, "user.email"), terminal, o.agentArgs)...)
+	terminal := isTerminal(os.Stdin) && isTerminal(os.Stdout)
+	link, _ := os.Readlink("/etc/localtime") // empty if it is not a link
+	zone := timeZone(os.Getenv("TZ"), link)
+	cmd := exec.Command("docker", runArgs(project, o.flavour, o.agent, gitConfig(project, "user.name"), gitConfig(project, "user.email"), zone, terminal, o.agentArgs)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 
 	// Leave Ctrl-C to the agent. Catching it, unlike ignoring it, does not
@@ -213,7 +221,7 @@ func runAgent(project string, o options) (int, error) {
 		return 0, err
 	}
 	code := cmd.ProcessState.ExitCode()
-	if terminal && code != 125 { // 125: docker could not start the container
+	if terminal && code != 125 && wantsHint(o.agentArgs) { // 125: docker could not start the container
 		fmt.Fprint(os.Stderr, resumeHint(project, o.flavour, o.agent))
 	}
 	return code, nil
