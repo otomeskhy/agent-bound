@@ -33,6 +33,10 @@ func projectPath(path, home string) (string, error) {
 		return "", fmt.Errorf("%s: Docker cannot mount a path with a comma or double quote", project)
 	}
 
+	home, err = filepath.EvalSymlinks(home)
+	if err != nil {
+		return "", err
+	}
 	// Compare files rather than names: macOS usually ignores letter case.
 	homeInfo, err := os.Stat(home)
 	if err != nil {
@@ -82,6 +86,18 @@ func buildSteps(flavour, agent string) []buildStep {
 	return append(steps, buildStep{imageName(flavour, agent), "images/agents/" + agent + ".Dockerfile", parent})
 }
 
+// publicImages lists the images a Dockerfile takes from a registry.
+func publicImages(dockerfile string) []string {
+	var result []string
+	for line := range strings.Lines(dockerfile) {
+		f := strings.Fields(line)
+		if len(f) > 1 && f[0] == "FROM" && !strings.HasPrefix(f[1], "agent-bound/") && !strings.HasPrefix(f[1], "$") {
+			result = append(result, f[1])
+		}
+	}
+	return result
+}
+
 func buildArgs(s buildStep, rebuild bool) []string {
 	args := []string{"build", "-t", s.tag}
 	if s.parent != "" {
@@ -89,9 +105,6 @@ func buildArgs(s buildStep, rebuild bool) []string {
 	}
 	if rebuild {
 		args = append(args, "--no-cache")
-		if s.tag == "agent-bound/base" { // the other parents exist only locally
-			args = append(args, "--pull")
-		}
 	}
 	return append(args, "-")
 }

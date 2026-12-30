@@ -3,6 +3,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"embed"
 	"errors"
 	"flag"
@@ -137,12 +138,22 @@ func dockerOK(args ...string) bool {
 
 func build(flavour, agent string, rebuild bool) error {
 	for _, step := range buildSteps(flavour, agent) {
-		dockerfile, err := images.Open(step.file)
+		dockerfile, err := images.ReadFile(step.file)
 		if err != nil {
 			return err
 		}
+		if rebuild {
+			// docker build --pull would also look for our own images online.
+			for _, image := range publicImages(string(dockerfile)) {
+				cmd := exec.Command("docker", "pull", image)
+				cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+				if err := cmd.Run(); err != nil {
+					return fmt.Errorf("updating %s: %w", image, err)
+				}
+			}
+		}
 		cmd := exec.Command("docker", buildArgs(step, rebuild)...)
-		cmd.Stdin, cmd.Stdout, cmd.Stderr = dockerfile, os.Stdout, os.Stderr
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(dockerfile), os.Stdout, os.Stderr
 		if err := cmd.Run(); err != nil {
 			return fmt.Errorf("building %s: %w", step.tag, err)
 		}
@@ -151,7 +162,7 @@ func build(flavour, agent string, rebuild bool) error {
 }
 
 func runAgent(project string, o options) (int, error) {
-	cmd := exec.Command("docker", runArgs(project, o.flavour, o.agent, gitConfig("user.name"), gitConfig("user.email"), o.agentArgs)...)
+	cmd := exec.Command("docker", runArgs(project, o.flavour, o.agent, gitConfig(project, "user.name"), gitConfig(project, "user.email"), o.agentArgs)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 
 	// Leave Ctrl-C to the agent. Catching it, unlike ignoring it, does not
@@ -170,8 +181,10 @@ func runAgent(project string, o options) (int, error) {
 	return code, nil
 }
 
-func gitConfig(key string) string {
-	out, err := exec.Command("git", "config", "--global", key).Output()
+// gitConfig reads the value git would use in the project, which may differ
+// from the global one.
+func gitConfig(project, key string) string {
+	out, err := exec.Command("git", "-C", project, "config", key).Output()
 	if err != nil {
 		return "" // not set
 	}

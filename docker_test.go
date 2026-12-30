@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -129,7 +130,7 @@ func TestBuildArgs(t *testing.T) {
 		want    string
 	}{
 		{base, false, "build -t agent-bound/base -"},
-		{base, true, "build -t agent-bound/base --no-cache --pull -"},
+		{base, true, "build -t agent-bound/base --no-cache -"},
 		{agent, false, "build -t agent-bound/base-agy --build-arg PARENT=agent-bound/base -"},
 		{agent, true, "build -t agent-bound/base-agy --build-arg PARENT=agent-bound/base --no-cache -"},
 	}
@@ -202,5 +203,48 @@ func TestNames(t *testing.T) {
 	}
 	if got, want := names("images/flavours"), []string{"go", "node"}; !slices.Equal(got, want) {
 		t.Errorf("flavours: got %v, want %v", got, want)
+	}
+}
+
+func TestProjectPathRefusesParentOfSymlinkedHome(t *testing.T) {
+	home := fakeHome(t)
+	link := filepath.Join(t.TempDir(), "homelink")
+	symlink(t, home, link)
+	if got, err := projectPath(filepath.Dir(home), link); err == nil {
+		t.Errorf("got %q, want an error", got)
+	}
+}
+
+func TestPublicImages(t *testing.T) {
+	dockerfile := "ARG PARENT=x\nFROM node:lts AS node\n\nFROM agent-bound/base\nFROM ${PARENT}\nCOPY --from=node a b\n"
+	if got, want := publicImages(dockerfile), []string{"node:lts"}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+func TestGitConfigPrefersTheProject(t *testing.T) {
+	dir := t.TempDir()
+	global := filepath.Join(dir, "global")
+	if err := os.WriteFile(global, []byte("[user]\n\temail = work@example.com\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", global)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+	plain, repo := filepath.Join(dir, "plain"), filepath.Join(dir, "repo")
+	mkdir(t, plain)
+	for _, args := range [][]string{{"init", "-q", repo}, {"-C", repo, "config", "user.email", "me@example.com"}} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	if got := gitConfig(repo, "user.email"); got != "me@example.com" {
+		t.Errorf("repo with its own email: got %q", got)
+	}
+	if got := gitConfig(plain, "user.email"); got != "work@example.com" {
+		t.Errorf("folder without a repo: got %q", got)
+	}
+	if got := gitConfig(plain, "user.name"); got != "" {
+		t.Errorf("name not set: got %q", got)
 	}
 }
