@@ -1,5 +1,7 @@
 # agent-bound
 
+> Coding agents are helpful, and sometimes they help themselves to files you never mentioned. agent-bound gives them one project folder and nothing else from your computer.
+
 Runs a coding agent on a project folder inside a Docker container. The agent works without permission prompts, and can only see that project, not the rest of your Mac.
 
 Agents: Claude Code (`claude`) and Antigravity (`agy`). Flavours: `base`, `node` and `go`.
