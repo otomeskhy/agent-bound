@@ -118,9 +118,13 @@ func volumeName(project, agent string) string {
 	return fmt.Sprintf("agent-bound-%s-%s-%x", agent, folder, hash[:6])
 }
 
-func runArgs(project, flavour, agent, gitName, gitEmail string, agentArgs []string) []string {
+func runArgs(project, flavour, agent, gitName, gitEmail string, terminal bool, agentArgs []string) []string {
+	interactive := "-i"
+	if terminal { // docker refuses -t without one
+		interactive = "-it"
+	}
 	args := []string{
-		"run", "--rm", "-it", "--init",
+		"run", "--rm", interactive, "--init",
 		"--cap-drop", "ALL", "--security-opt", "no-new-privileges",
 		"--network", network,
 		"--mount", "type=bind,source=" + project + ",target=" + project,

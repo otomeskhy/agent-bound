@@ -8,7 +8,7 @@ Agents: Claude Code (`claude`) and Antigravity (`agy`). Flavours: `base`, `node`
 
 ## Install
 
-You need macOS, Docker Desktop and Go.
+You need macOS, Docker Desktop and Go 1.24 or newer.
 
 ```
 go install github.com/otomeskhy/agent-bound@latest
@@ -24,6 +24,8 @@ agent-bound ~/code/shop --flavour node --agent claude
 agent-bound --flavour node --agent claude -- -c    # continue the last conversation; everything after -- goes to the agent
 agent-bound --flavour node --agent claude --rebuild        # update the agent and tools
 ```
+
+Without a terminal, for example in a script, give both flags and use the agent's own one-shot mode: `-- -p "question"`.
 
 The first run builds the image. You sign in to an agent once per project.
 

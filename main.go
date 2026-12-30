@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -39,8 +40,8 @@ func main() {
 }
 
 func run(args []string) (int, error) {
-	flavours := append([]string{"base"}, names("images/flavours")...)
-	agents := names("images/agents")
+	flavours := append([]string{"base"}, names(images, "images/flavours")...)
+	agents := names(images, "images/agents")
 
 	o, err := parseArgs(args)
 	if errors.Is(err, flag.ErrHelp) {
@@ -86,26 +87,42 @@ func run(args []string) (int, error) {
 			return 0, err
 		}
 	}
-	// Containers on this network reach the internet but not each other.
-	if !dockerOK("network", "inspect", network) {
-		cmd := exec.Command("docker", "network", "create", "-o", "com.docker.network.bridge.enable_icc=false", network)
-		cmd.Stderr = os.Stderr
-		if err := cmd.Run(); err != nil {
-			return 0, fmt.Errorf("creating the Docker network: %w", err)
-		}
+	if err := ensureNetwork(network); err != nil {
+		return 0, err
 	}
 	return runAgent(project, o)
 }
 
-// names lists the embedded Dockerfiles in dir, without their extension.
-func names(dir string) []string {
-	entries, err := images.ReadDir(dir) // sorted by name
+// ensureNetwork creates the network if it is missing. Containers on it reach
+// the internet but not each other.
+func ensureNetwork(name string) error {
+	const icc = "com.docker.network.bridge.enable_icc"
+	out, err := exec.Command("docker", "network", "inspect", "--format", `{{index .Options "`+icc+`"}}`, name).Output()
+	if err == nil {
+		if strings.TrimSpace(string(out)) != "false" {
+			return fmt.Errorf("the Docker network %q lets containers reach each other; remove it with 'docker network rm %s' and try again", name, name)
+		}
+		return nil
+	}
+	cmd := exec.Command("docker", "network", "create", "-o", icc+"=false", name)
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("creating the Docker network: %w", err)
+	}
+	return nil
+}
+
+// names lists the Dockerfiles in dir, without their extension.
+func names(files fs.FS, dir string) []string {
+	entries, err := fs.ReadDir(files, dir) // sorted by name
 	if err != nil {
 		panic(err) // the folder is compiled in
 	}
 	var result []string
 	for _, e := range entries {
-		result = append(result, strings.TrimSuffix(e.Name(), ".Dockerfile"))
+		if name, ok := strings.CutSuffix(e.Name(), ".Dockerfile"); ok && !e.IsDir() {
+			result = append(result, name)
+		}
 	}
 	return result
 }
@@ -130,8 +147,9 @@ func askIfMissing(in *bufio.Reader, kind, value string, valid []string, def stri
 }
 
 func inTerminal() bool {
-	info, err := os.Stdin.Stat()
-	return err == nil && info.Mode()&os.ModeCharDevice != 0
+	cmd := exec.Command("stty", "-g") // fails without a terminal, also for /dev/null
+	cmd.Stdin = os.Stdin
+	return cmd.Run() == nil
 }
 
 func dockerOK(args ...string) bool {
@@ -164,7 +182,8 @@ func build(flavour, agent string, rebuild bool) error {
 }
 
 func runAgent(project string, o options) (int, error) {
-	cmd := exec.Command("docker", runArgs(project, o.flavour, o.agent, gitConfig(project, "user.name"), gitConfig(project, "user.email"), o.agentArgs)...)
+	terminal := inTerminal()
+	cmd := exec.Command("docker", runArgs(project, o.flavour, o.agent, gitConfig(project, "user.name"), gitConfig(project, "user.email"), terminal, o.agentArgs)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 
 	// Leave Ctrl-C to the agent. Catching it, unlike ignoring it, does not
@@ -177,7 +196,7 @@ func runAgent(project string, o options) (int, error) {
 		return 0, err
 	}
 	code := cmd.ProcessState.ExitCode()
-	if inTerminal() && code != 125 { // 125: docker could not start the container
+	if terminal && code != 125 { // 125: docker could not start the container
 		fmt.Fprint(os.Stderr, resumeHint(project, o.flavour, o.agent))
 	}
 	return code, nil

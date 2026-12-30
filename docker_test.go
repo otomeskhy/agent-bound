@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 // fakeHome returns a resolved home folder inside a temporary parent.
@@ -164,7 +165,7 @@ func TestVolumeName(t *testing.T) {
 
 func TestRunArgs(t *testing.T) {
 	const project = "/Users/me/my shop"
-	got := runArgs(project, "node", "claude", "Me", "me@example.com", []string{"--continue"})
+	got := runArgs(project, "node", "claude", "Me", "me@example.com", true, []string{"--continue"})
 	want := []string{
 		"run", "--rm", "-it", "--init",
 		"--cap-drop", "ALL", "--security-opt", "no-new-privileges",
@@ -181,9 +182,72 @@ func TestRunArgs(t *testing.T) {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
 
-	noGit := strings.Join(runArgs(project, "node", "claude", "", "", nil), " ")
+	noGit := strings.Join(runArgs(project, "node", "claude", "", "", true, nil), " ")
 	if strings.Contains(noGit, "GIT_") {
 		t.Errorf("git variables passed without an identity: %s", noGit)
+	}
+}
+
+func TestRunArgsWithoutTerminal(t *testing.T) {
+	got := runArgs("/Users/me/shop", "node", "claude", "", "", false, nil)
+	if !slices.Contains(got, "-i") || slices.Contains(got, "-it") || slices.Contains(got, "-t") {
+		t.Errorf("want -i without -t: %q", got)
+	}
+}
+
+func TestInTerminalIsFalseForDevNull(t *testing.T) {
+	null, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer null.Close()
+	stdin := os.Stdin
+	defer func() { os.Stdin = stdin }()
+	os.Stdin = null
+	if inTerminal() {
+		t.Error("/dev/null counted as a terminal")
+	}
+}
+
+// fakeDocker puts a docker command on the PATH that logs its arguments and
+// answers "network inspect" with the given shell code.
+func fakeDocker(t *testing.T, inspect string) (log string) {
+	t.Helper()
+	dir := t.TempDir()
+	log = filepath.Join(dir, "log")
+	script := "#!/bin/sh\necho \"$*\" >> '" + log + "'\nif [ \"$2\" = inspect ]; then " + inspect + "; fi\n"
+	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":/usr/bin:/bin")
+	return log
+}
+
+func TestEnsureNetwork(t *testing.T) {
+	tests := []struct {
+		name, inspect   string
+		created, wantOK bool
+	}{
+		{"missing", "exit 1", true, true},
+		{"isolated", "echo false", false, true},
+		{"option not set", "echo", false, false},
+		{"not isolated", "echo true", false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			log := fakeDocker(t, tt.inspect)
+			err := ensureNetwork("agent-bound")
+			if (err == nil) != tt.wantOK {
+				t.Errorf("got error %v, want success: %v", err, tt.wantOK)
+			}
+			if err != nil && !strings.Contains(err.Error(), "docker network rm agent-bound") {
+				t.Errorf("error does not say how to fix it: %v", err)
+			}
+			calls, _ := os.ReadFile(log)
+			if got := strings.Contains(string(calls), "network create"); got != tt.created {
+				t.Errorf("network created: %v, want %v", got, tt.created)
+			}
+		})
 	}
 }
 
@@ -198,11 +262,22 @@ func TestResumeHint(t *testing.T) {
 }
 
 func TestNames(t *testing.T) {
-	if got, want := names("images/agents"), []string{"agy", "claude"}; !slices.Equal(got, want) {
+	if got, want := names(images, "images/agents"), []string{"agy", "claude"}; !slices.Equal(got, want) {
 		t.Errorf("agents: got %v, want %v", got, want)
 	}
-	if got, want := names("images/flavours"), []string{"go", "node"}; !slices.Equal(got, want) {
+	if got, want := names(images, "images/flavours"), []string{"go", "node"}; !slices.Equal(got, want) {
 		t.Errorf("flavours: got %v, want %v", got, want)
+	}
+}
+
+func TestNamesSkipsOtherFiles(t *testing.T) {
+	files := fstest.MapFS{
+		"x/rust.Dockerfile":     {},
+		"x/README.md":           {},
+		"x/old.Dockerfile/note": {}, // a folder
+	}
+	if got, want := names(files, "x"), []string{"rust"}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }
 
