@@ -1,0 +1,179 @@
+// agent-bound runs a coding agent on a project folder inside a Docker container.
+package main
+
+import (
+	"bufio"
+	"embed"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"os/exec"
+	"os/signal"
+	"slices"
+	"strings"
+)
+
+//go:embed images
+var images embed.FS
+
+const usage = `Usage: agent-bound [PATH] [--flavour NAME] [--agent NAME] [--rebuild] [-- AGENT_ARGS...]
+
+Runs a coding agent on a project folder inside a Docker container.
+PATH defaults to the current folder. A missing flavour or agent is asked for.
+
+  --flavour NAME  tools in the image: %s
+  --agent NAME    agent to run: %s
+  --rebuild       rebuild the image, which also updates the agent and tools
+  -- AGENT_ARGS   passed to the agent, for example: -- --continue
+`
+
+func main() {
+	code, err := run(os.Args[1:])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "agent-bound:", err)
+		os.Exit(1)
+	}
+	os.Exit(code)
+}
+
+func run(args []string) (int, error) {
+	flavours := append([]string{"base"}, names("images/flavours")...)
+	agents := names("images/agents")
+
+	o, err := parseArgs(args)
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Printf(usage, strings.Join(flavours, ", "), strings.Join(agents, ", "))
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return 0, err
+	}
+	project, err := projectPath(o.path, home)
+	if err != nil {
+		return 0, err
+	}
+
+	if err := checkName("flavour", o.flavour, flavours); err != nil {
+		return 0, err
+	}
+	if err := checkName("agent", o.agent, agents); err != nil {
+		return 0, err
+	}
+	in := bufio.NewReader(os.Stdin)
+	if o.flavour, err = askIfMissing(in, "flavour", o.flavour, flavours, "base"); err != nil {
+		return 0, err
+	}
+	if o.agent, err = askIfMissing(in, "agent", o.agent, agents, "claude"); err != nil {
+		return 0, err
+	}
+
+	if _, err := exec.LookPath("docker"); err != nil {
+		return 0, errors.New("docker is not installed")
+	}
+	if !dockerOK("version") {
+		return 0, errors.New("docker is not running; start Docker Desktop and try again")
+	}
+
+	if o.rebuild || !dockerOK("image", "inspect", imageName(o.flavour, o.agent)) {
+		if err := build(o.flavour, o.agent, o.rebuild); err != nil {
+			return 0, err
+		}
+	}
+	// Containers on this network reach the internet but not each other.
+	if !dockerOK("network", "inspect", network) {
+		cmd := exec.Command("docker", "network", "create", "-o", "com.docker.network.bridge.enable_icc=false", network)
+		cmd.Stderr = os.Stderr
+		if err := cmd.Run(); err != nil {
+			return 0, fmt.Errorf("creating the Docker network: %w", err)
+		}
+	}
+	return runAgent(project, o)
+}
+
+// names lists the embedded Dockerfiles in dir, without their extension.
+func names(dir string) []string {
+	entries, err := images.ReadDir(dir) // sorted by name
+	if err != nil {
+		panic(err) // the folder is compiled in
+	}
+	var result []string
+	for _, e := range entries {
+		result = append(result, strings.TrimSuffix(e.Name(), ".Dockerfile"))
+	}
+	return result
+}
+
+func checkName(kind, name string, valid []string) error {
+	if name == "" || slices.Contains(valid, name) {
+		return nil
+	}
+	return fmt.Errorf("unknown %s %q; choose from: %s", kind, name, strings.Join(valid, ", "))
+}
+
+func askIfMissing(in *bufio.Reader, kind, value string, valid []string, def string) (string, error) {
+	if value != "" {
+		return value, nil
+	}
+	if !inTerminal() {
+		return "", fmt.Errorf("--%s is required when not running in a terminal", kind)
+	}
+	return choose(in, os.Stderr, strings.ToUpper(kind[:1])+kind[1:], valid, def)
+}
+
+func inTerminal() bool {
+	info, err := os.Stdin.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
+}
+
+func dockerOK(args ...string) bool {
+	return exec.Command("docker", args...).Run() == nil
+}
+
+func build(flavour, agent string, rebuild bool) error {
+	for _, step := range buildSteps(flavour, agent) {
+		dockerfile, err := images.Open(step.file)
+		if err != nil {
+			return err
+		}
+		cmd := exec.Command("docker", buildArgs(step, rebuild)...)
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = dockerfile, os.Stdout, os.Stderr
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("building %s: %w", step.tag, err)
+		}
+	}
+	return nil
+}
+
+func runAgent(project string, o options) (int, error) {
+	cmd := exec.Command("docker", runArgs(project, o.flavour, o.agent, gitConfig("user.name"), gitConfig("user.email"), o.agentArgs)...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+
+	// Leave Ctrl-C to the agent. Catching it, unlike ignoring it, does not
+	// carry over to the docker process.
+	signal.Notify(make(chan os.Signal, 1), os.Interrupt)
+
+	err := cmd.Run()
+	var exit *exec.ExitError
+	if err != nil && !errors.As(err, &exit) {
+		return 0, err
+	}
+	code := cmd.ProcessState.ExitCode()
+	if inTerminal() && code != 125 { // 125: docker could not start the container
+		fmt.Fprint(os.Stderr, resumeHint(project, o.flavour, o.agent))
+	}
+	return code, nil
+}
+
+func gitConfig(key string) string {
+	out, err := exec.Command("git", "config", "--global", key).Output()
+	if err != nil {
+		return "" // not set
+	}
+	return strings.TrimSpace(string(out))
+}
