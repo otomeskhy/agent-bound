@@ -4,9 +4,11 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -86,22 +88,54 @@ func buildSteps(flavour, agent string) []buildStep {
 	return append(steps, buildStep{imageName(flavour, agent), "images/agents/" + agent + ".Dockerfile", parent})
 }
 
-// publicImages lists the images a Dockerfile takes from a registry.
+// publicImages lists the images a Dockerfile takes from a registry. An image
+// given through a variable is left out.
 func publicImages(dockerfile string) []string {
-	var result []string
+	var result, stages []string
 	for line := range strings.Lines(dockerfile) {
 		f := strings.Fields(line)
-		if len(f) > 1 && f[0] == "FROM" && !strings.HasPrefix(f[1], "agent-bound/") && !strings.HasPrefix(f[1], "$") {
-			result = append(result, f[1])
+		if len(f) == 0 || !strings.EqualFold(f[0], "FROM") {
+			continue
+		}
+		f = slices.DeleteFunc(f[1:], func(s string) bool { return strings.HasPrefix(s, "--") })
+		if len(f) == 0 {
+			continue
+		}
+		image := f[0]
+		if image != "scratch" && !strings.HasPrefix(image, "agent-bound/") && !strings.HasPrefix(image, "$") &&
+			!slices.Contains(stages, image) && !slices.Contains(result, image) {
+			result = append(result, image)
+		}
+		if len(f) == 3 && strings.EqualFold(f[1], "AS") {
+			stages = append(stages, strings.ToLower(f[2])) // FROM only accepts it in lower case
 		}
 	}
 	return result
 }
 
-func buildArgs(s buildStep, rebuild bool) []string {
+// hashLabel is the image label holding the hash of its Dockerfiles.
+const hashLabel = "agent-bound.dockerfiles"
+
+// dockerfilesHash changes when any of the Dockerfiles in steps does.
+func dockerfilesHash(files fs.FS, steps []buildStep) (string, error) {
+	hash := sha256.New()
+	for _, step := range steps {
+		data, err := fs.ReadFile(files, step.file)
+		if err != nil {
+			return "", err
+		}
+		fmt.Fprintf(hash, "%s %d\n%s", step.file, len(data), data)
+	}
+	return fmt.Sprintf("%x", hash.Sum(nil)), nil
+}
+
+func buildArgs(s buildStep, rebuild bool, hash string) []string {
 	args := []string{"build", "-t", s.tag}
 	if s.parent != "" {
 		args = append(args, "--build-arg", "PARENT="+s.parent)
+	}
+	if hash != "" {
+		args = append(args, "--label", hashLabel+"="+hash)
 	}
 	if rebuild {
 		args = append(args, "--no-cache")

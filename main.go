@@ -82,8 +82,13 @@ func run(args []string) (int, error) {
 		return 0, errors.New("docker is not running; start Docker Desktop and try again")
 	}
 
-	if o.rebuild || !dockerOK("image", "inspect", imageName(o.flavour, o.agent)) {
-		if err := build(o.flavour, o.agent, o.rebuild); err != nil {
+	steps := buildSteps(o.flavour, o.agent)
+	hash, err := dockerfilesHash(images, steps)
+	if err != nil {
+		return 0, err
+	}
+	if o.rebuild || !imageCurrent(imageName(o.flavour, o.agent), hash) {
+		if err := build(steps, hash, o.rebuild); err != nil {
 			return 0, err
 		}
 	}
@@ -156,8 +161,16 @@ func dockerOK(args ...string) bool {
 	return exec.Command("docker", args...).Run() == nil
 }
 
-func build(flavour, agent string, rebuild bool) error {
-	for _, step := range buildSteps(flavour, agent) {
+// imageCurrent reports whether the image exists and was built from the
+// Dockerfiles with this hash.
+func imageCurrent(image, hash string) bool {
+	out, err := exec.Command("docker", "image", "inspect", "--format", `{{index .Config.Labels "`+hashLabel+`"}}`, image).Output()
+	return err == nil && strings.TrimSpace(string(out)) == hash
+}
+
+// build runs the steps and labels the last image, the one that is run.
+func build(steps []buildStep, hash string, rebuild bool) error {
+	for i, step := range steps {
 		dockerfile, err := images.ReadFile(step.file)
 		if err != nil {
 			return err
@@ -172,7 +185,11 @@ func build(flavour, agent string, rebuild bool) error {
 				}
 			}
 		}
-		cmd := exec.Command("docker", buildArgs(step, rebuild)...)
+		label := ""
+		if i == len(steps)-1 {
+			label = hash
+		}
+		cmd := exec.Command("docker", buildArgs(step, rebuild, label)...)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(dockerfile), os.Stdout, os.Stderr
 		if err := cmd.Run(); err != nil {
 			return fmt.Errorf("building %s: %w", step.tag, err)

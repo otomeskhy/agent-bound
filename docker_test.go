@@ -128,15 +128,16 @@ func TestBuildArgs(t *testing.T) {
 	tests := []struct {
 		step    buildStep
 		rebuild bool
+		hash    string
 		want    string
 	}{
-		{base, false, "build -t agent-bound/base -"},
-		{base, true, "build -t agent-bound/base --no-cache -"},
-		{agent, false, "build -t agent-bound/base-agy --build-arg PARENT=agent-bound/base -"},
-		{agent, true, "build -t agent-bound/base-agy --build-arg PARENT=agent-bound/base --no-cache -"},
+		{base, false, "", "build -t agent-bound/base -"},
+		{base, true, "", "build -t agent-bound/base --no-cache -"},
+		{agent, false, "abc", "build -t agent-bound/base-agy --build-arg PARENT=agent-bound/base --label agent-bound.dockerfiles=abc -"},
+		{agent, true, "abc", "build -t agent-bound/base-agy --build-arg PARENT=agent-bound/base --label agent-bound.dockerfiles=abc --no-cache -"},
 	}
 	for _, tt := range tests {
-		if got := strings.Join(buildArgs(tt.step, tt.rebuild), " "); got != tt.want {
+		if got := strings.Join(buildArgs(tt.step, tt.rebuild, tt.hash), " "); got != tt.want {
 			t.Errorf("got  %s\nwant %s", got, tt.want)
 		}
 	}
@@ -291,9 +292,65 @@ func TestProjectPathRefusesParentOfSymlinkedHome(t *testing.T) {
 }
 
 func TestPublicImages(t *testing.T) {
-	dockerfile := "ARG PARENT=x\nFROM node:lts AS node\n\nFROM agent-bound/base\nFROM ${PARENT}\nCOPY --from=node a b\n"
-	if got, want := publicImages(dockerfile), []string{"node:lts"}; !slices.Equal(got, want) {
-		t.Errorf("got %v, want %v", got, want)
+	tests := []struct{ dockerfile, want string }{
+		{"FROM node:lts AS node\nCOPY --from=node a b\n", "node:lts"},
+		{"from node:lts as node\n", "node:lts"},
+		{"FROM --platform=linux/arm64 node:lts\n", "node:lts"},
+		{"FROM scratch\n", ""},
+		{"FROM node:lts AS Builder\nFROM builder\n", "node:lts"},
+		{"FROM node:lts AS a\nFROM node:lts AS b\n", "node:lts"},
+		{"FROM node:lts\nFROM golang:1\n", "node:lts golang:1"},
+		{"ARG PARENT=x\nFROM ${PARENT}\n", ""},
+		{"FROM agent-bound/base\n", ""},
+		{"# FROM node:lts\nRUN echo FROM x\n", ""},
+	}
+	for _, tt := range tests {
+		if got := strings.Join(publicImages(tt.dockerfile), " "); got != tt.want {
+			t.Errorf("%q: got %q, want %q", tt.dockerfile, got, tt.want)
+		}
+	}
+}
+
+func TestDockerfilesHash(t *testing.T) {
+	steps := []buildStep{{file: "a"}, {file: "b"}}
+	hash := func(a, b string) string {
+		t.Helper()
+		got, err := dockerfilesHash(fstest.MapFS{"a": {Data: []byte(a)}, "b": {Data: []byte(b)}}, steps)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if hash("one", "two") != hash("one", "two") {
+		t.Error("the same files give different hashes")
+	}
+	if hash("one", "two") == hash("one", "changed") {
+		t.Error("a changed file gives the same hash")
+	}
+	if hash("one", "two") == hash("onet", "wo") {
+		t.Error("text moved between files gives the same hash")
+	}
+	if _, err := dockerfilesHash(fstest.MapFS{}, steps); err == nil {
+		t.Error("missing file: got no error")
+	}
+}
+
+func TestImageCurrent(t *testing.T) {
+	for name, tt := range map[string]struct {
+		inspect string
+		want    bool
+	}{
+		"missing":     {"exit 1", false},
+		"no label":    {"echo", false},
+		"other label": {"echo old", false},
+		"same label":  {"echo new", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fakeDocker(t, tt.inspect)
+			if got := imageCurrent("agent-bound/base-agy", "new"); got != tt.want {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 
