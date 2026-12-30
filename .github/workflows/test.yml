@@ -1,0 +1,30 @@
+name: test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  code:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: test -z "$(gofmt -l .)" # gofmt itself never fails
+      - run: go vet ./...
+      - run: go test ./...
+  images:
+    runs-on: ubuntu-latest # GitHub's Mac machines have no Docker
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go build -o agent-bound .
+      - name: Build every image and start its agent
+        run: |
+          for flavour in base node go; do
+            for agent in claude agy; do
+              ./agent-bound . --flavour $flavour --agent $agent -- --version < /dev/null
+            done
+          done
