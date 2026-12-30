@@ -11,10 +11,10 @@ Agents: Claude Code (`claude`) and Antigravity (`agy`). Flavours: `base`, `node`
 You need macOS, Docker Desktop and Go.
 
 ```
-go install .
+go install github.com/otomeskhy/agent-bound@latest
 ```
 
-This puts `agent-bound` in `~/go/bin`, which must be on your PATH.
+Or run `go install .` in a clone of this repo. Either way, this puts `agent-bound` in `~/go/bin`, which must be on your PATH.
 
 ## Use
 
@@ -40,7 +40,7 @@ Moving or renaming a project starts a new volume. The old one stays until you re
 
 ## Add a flavour or agent
 
-Add one file and run `go install .` again:
+In a clone of this repo, add one file and run `go install .` again:
 
 - `images/flavours/<name>.Dockerfile` starts from `agent-bound/base`.
 - `images/agents/<name>.Dockerfile` starts from the `PARENT` build argument and sets `ENTRYPOINT` to the agent's start command.
@@ -60,3 +60,7 @@ agent-bound protects your Mac from an agent's mistakes. It is not built to conta
 - Ports are not published, so you cannot open a dev server from the container in your browser.
 - Dependencies with native binaries, such as some in `node_modules`, differ between macOS and Linux. You may need to reinstall them when switching.
 - Git worktrees whose main repository is outside the project folder do not work.
+
+## License
+
+[MIT](LICENSE)
