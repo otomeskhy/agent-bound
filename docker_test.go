@@ -1,0 +1,197 @@
+package main
+
+import (
+	"crypto/sha256"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// fakeHome returns a resolved home folder inside a temporary parent.
+func fakeHome(t *testing.T) string {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(root, "parent", "Home")
+	mkdir(t, home)
+	return home
+}
+
+func mkdir(t *testing.T, path string) {
+	t.Helper()
+	if err := os.MkdirAll(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func symlink(t *testing.T, target, link string) {
+	t.Helper()
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestProjectPathAccepts(t *testing.T) {
+	home := fakeHome(t)
+	outside := filepath.Join(filepath.Dir(home), "elsewhere")
+	for _, dir := range []string{
+		filepath.Join(home, "code", "shop"),
+		filepath.Join(home, "my shop"),
+		filepath.Join(home, "code", ".dotfiles"),
+		outside,
+	} {
+		mkdir(t, dir)
+		if got, err := projectPath(dir, home); err != nil || got != dir {
+			t.Errorf("projectPath(%q) = %q, %v", dir, got, err)
+		}
+	}
+
+	link := filepath.Join(home, "link")
+	target := filepath.Join(home, "code", "shop")
+	symlink(t, target, link)
+	if got, err := projectPath(link, home); err != nil || got != target {
+		t.Errorf("symlink: got %q, %v; want %q", got, err, target)
+	}
+}
+
+func TestProjectPathRefuses(t *testing.T) {
+	home := fakeHome(t)
+	for _, dir := range []string{".ssh", "Library", ".config/nvim", "a,b"} {
+		mkdir(t, filepath.Join(home, dir))
+	}
+	file := filepath.Join(home, "file")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	homeLink := filepath.Join(filepath.Dir(home), "homelink")
+	symlink(t, home, homeLink)
+	sshLink := filepath.Join(home, "sshlink")
+	symlink(t, filepath.Join(home, ".ssh"), sshLink)
+
+	tests := map[string]string{ // path: expected part of the error
+		home:                                "home folder",
+		filepath.Dir(home):                  "home folder",
+		"/":                                 "home folder",
+		homeLink:                            "home folder",
+		filepath.Join(home, ".ssh"):         "private",
+		sshLink:                             "private",
+		filepath.Join(home, ".config/nvim"): "private",
+		filepath.Join(home, "Library"):      "private",
+		filepath.Join(home, "missing"):      "no such file",
+		file:                                "not a folder",
+		filepath.Join(home, "a,b"):          "comma",
+	}
+	// Only meaningful when the filesystem ignores letter case, as on most Macs.
+	otherCase := filepath.Join(filepath.Dir(home), "hOME")
+	if _, err := os.Stat(otherCase); err == nil {
+		tests[otherCase] = "home folder"
+		tests[filepath.Join(otherCase, "library")] = "private"
+	}
+	for path, want := range tests {
+		got, err := projectPath(path, home)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("projectPath(%q) = %q, %v; want error with %q", path, got, err, want)
+		}
+	}
+}
+
+func TestBuildSteps(t *testing.T) {
+	want := []buildStep{
+		{"agent-bound/base", "images/base.Dockerfile", ""},
+		{"agent-bound/flavour-node", "images/flavours/node.Dockerfile", ""},
+		{"agent-bound/node-claude", "images/agents/claude.Dockerfile", "agent-bound/flavour-node"},
+	}
+	if got := buildSteps("node", "claude"); !reflect.DeepEqual(got, want) {
+		t.Errorf("node, claude: got %v", got)
+	}
+	want = []buildStep{
+		{"agent-bound/base", "images/base.Dockerfile", ""},
+		{"agent-bound/base-agy", "images/agents/agy.Dockerfile", "agent-bound/base"},
+	}
+	if got := buildSteps("base", "agy"); !reflect.DeepEqual(got, want) {
+		t.Errorf("base, agy: got %v", got)
+	}
+}
+
+func TestBuildArgs(t *testing.T) {
+	base := buildSteps("base", "agy")[0]
+	agent := buildSteps("base", "agy")[1]
+	tests := []struct {
+		step    buildStep
+		rebuild bool
+		want    string
+	}{
+		{base, false, "build -t agent-bound/base -"},
+		{base, true, "build -t agent-bound/base --no-cache --pull -"},
+		{agent, false, "build -t agent-bound/base-agy --build-arg PARENT=agent-bound/base -"},
+		{agent, true, "build -t agent-bound/base-agy --build-arg PARENT=agent-bound/base --no-cache -"},
+	}
+	for _, tt := range tests {
+		if got := strings.Join(buildArgs(tt.step, tt.rebuild), " "); got != tt.want {
+			t.Errorf("got  %s\nwant %s", got, tt.want)
+		}
+	}
+}
+
+func TestVolumeName(t *testing.T) {
+	shop := volumeName("/Users/me/code/shop", "claude")
+	hash := fmt.Sprintf("%x", sha256.Sum256([]byte("/Users/me/code/shop")))[:12]
+	if want := "agent-bound-claude-shop-" + hash; shop != want {
+		t.Errorf("got %q, want %q", shop, want)
+	}
+	if shop != volumeName("/Users/me/code/shop", "claude") {
+		t.Error("the same project and agent must keep their volume")
+	}
+	if shop == volumeName("/Users/me/work/shop", "claude") {
+		t.Error("projects with the same folder name share a volume")
+	}
+	if shop == volumeName("/Users/me/code/shop", "agy") {
+		t.Error("different agents share a volume")
+	}
+	odd := volumeName("/Users/me/my shop é", "claude")
+	if !regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`).MatchString(odd) {
+		t.Errorf("Docker does not accept the name %q", odd)
+	}
+}
+
+func TestRunArgs(t *testing.T) {
+	const project = "/Users/me/my shop"
+	got := runArgs(project, "node", "claude", "Me", "me@example.com", []string{"--continue"})
+	want := []string{
+		"run", "--rm", "-it", "--init",
+		"--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+		"--network", "agent-bound",
+		"--mount", "type=bind,source=/Users/me/my shop,target=/Users/me/my shop",
+		"--mount", "type=volume,source=" + volumeName(project, "claude") + ",target=/home/agent",
+		"--workdir", "/Users/me/my shop",
+		"-e", "TERM", "-e", "COLORTERM",
+		"-e", "GIT_AUTHOR_NAME=Me", "-e", "GIT_COMMITTER_NAME=Me",
+		"-e", "GIT_AUTHOR_EMAIL=me@example.com", "-e", "GIT_COMMITTER_EMAIL=me@example.com",
+		"agent-bound/node-claude", "--continue",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+
+	noGit := strings.Join(runArgs(project, "node", "claude", "", "", nil), " ")
+	if strings.Contains(noGit, "GIT_") {
+		t.Errorf("git variables passed without an identity: %s", noGit)
+	}
+}
+
+func TestResumeHint(t *testing.T) {
+	want := "agent-bound '/Users/me/my shop' --flavour node --agent claude -- <resume options shown above>"
+	if got := resumeHint("/Users/me/my shop", "node", "claude"); !strings.Contains(got, want) {
+		t.Errorf("got %q, want it to contain %q", got, want)
+	}
+	if got := resumeHint("/Users/me/it's", "node", "claude"); !strings.Contains(got, `'/Users/me/it'\''s'`) {
+		t.Errorf("quote in path not escaped: %q", got)
+	}
+}
