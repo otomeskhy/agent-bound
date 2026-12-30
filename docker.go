@@ -139,8 +139,9 @@ func runArgs(project, flavour, agent, gitName, gitEmail string, agentArgs []stri
 }
 
 // resumeHint corrects the resume command agents print on exit, which only
-// works inside the container.
+// works inside the container. Both agents take -c to continue the latest
+// conversation, which is the one that just ended.
 func resumeHint(project, flavour, agent string) string {
 	quoted := "'" + strings.ReplaceAll(project, "'", `'\''`) + "'"
-	return fmt.Sprintf("\nTo resume from your Mac, use:\n  agent-bound %s --flavour %s --agent %s -- <resume options shown above>\n", quoted, flavour, agent)
+	return fmt.Sprintf("\nTo resume from your Mac, use:\n  agent-bound %s --flavour %s --agent %s -- -c\n", quoted, flavour, agent)
 }

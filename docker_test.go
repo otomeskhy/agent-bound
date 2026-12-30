@@ -188,7 +188,7 @@ func TestRunArgs(t *testing.T) {
 }
 
 func TestResumeHint(t *testing.T) {
-	want := "agent-bound '/Users/me/my shop' --flavour node --agent claude -- <resume options shown above>"
+	want := "agent-bound '/Users/me/my shop' --flavour node --agent claude -- -c\n"
 	if got := resumeHint("/Users/me/my shop", "node", "claude"); !strings.Contains(got, want) {
 		t.Errorf("got %q, want it to contain %q", got, want)
 	}

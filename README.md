@@ -21,7 +21,7 @@ Or run `go install .` in a clone of this repo. Either way, this puts `agent-boun
 ```
 agent-bound                                          # current folder; asks for flavour and agent
 agent-bound ~/code/shop --flavour node --agent claude
-agent-bound --flavour node --agent claude -- --continue    # everything after -- goes to the agent
+agent-bound --flavour node --agent claude -- -c    # continue the last conversation; everything after -- goes to the agent
 agent-bound --flavour node --agent claude --rebuild        # update the agent and tools
 ```
 
