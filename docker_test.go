@@ -394,6 +394,23 @@ func TestDockerfilesHash(t *testing.T) {
 	}
 }
 
+func TestBuildLabelsOnlyTheLastImage(t *testing.T) {
+	log := fakeDocker(t, "exit 1")
+	if err := build(buildSteps("node", "claude"), "abc", false); err != nil {
+		t.Fatal(err)
+	}
+	imageCurrent("agent-bound/node-claude", "abc")
+	calls, _ := os.ReadFile(log)
+	want := `build -t agent-bound/base -
+build -t agent-bound/flavour-node -
+build -t agent-bound/node-claude --build-arg PARENT=agent-bound/flavour-node --label agent-bound.dockerfiles=abc -
+image inspect --format {{index .Config.Labels "agent-bound.dockerfiles"}} agent-bound/node-claude
+`
+	if string(calls) != want {
+		t.Errorf("got\n%swant\n%s", calls, want)
+	}
+}
+
 func TestImageCurrent(t *testing.T) {
 	for name, tt := range map[string]struct {
 		inspect string
