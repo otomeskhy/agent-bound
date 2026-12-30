@@ -14,7 +14,11 @@ You need macOS, Docker Desktop and Go 1.24 or newer.
 go install github.com/otomeskhy/agent-bound@latest
 ```
 
-Or run `go install .` in a clone of this repo. Either way, this puts `agent-bound` in `~/go/bin`, which must be on your PATH.
+Or run `go install .` in a clone of this repo. Either way, this puts `agent-bound` in `~/go/bin`, which must be on your PATH. If `agent-bound` is not found, add it:
+
+```
+echo 'export PATH="$HOME/go/bin:$PATH"' >> ~/.zshrc    # then open a new terminal
+```
 
 ## Use
 
@@ -31,7 +35,7 @@ The first run builds the image. You sign in to an agent once per project.
 
 ## What is kept
 
-The container is deleted when the agent exits. Two things stay: your project folder, and a Docker volume with that agent's login, settings and history for that project. Volumes are never shared between projects or agents. Your Mac's own `~/.claude` is not used.
+The container is deleted when the agent exits. Two things stay: your project folder, and a Docker volume with that agent's login, settings and history for that project. Tools the agent installs with `npm install -g`, `pnpm add -g` or `go install` are kept in the volume too. Volumes are never shared between projects or agents. Your Mac's own `~/.claude` is not used.
 
 ```
 docker volume ls --filter name=agent-bound-    # list them
@@ -47,7 +51,7 @@ In a clone of this repo, add one file and run `go install .` again:
 - `images/flavours/<name>.Dockerfile` starts from `agent-bound/base`.
 - `images/agents/<name>.Dockerfile` starts from the `PARENT` build argument and sets `ENTRYPOINT` to the agent's start command.
 
-Copy an existing one. Install as `root` and outside `/home/agent`, which the volume covers, and end with `USER agent`. Files from this repo cannot be copied into an image.
+Copy an existing one. Install as `root` and outside `/home/agent`, which the volume covers, and end with `USER agent`. To install an agent with npm, use `npm install -g --prefix /usr/local`: the `node` flavour otherwise installs into the volume. Files from this repo cannot be copied into an image.
 
 ## Limits
 

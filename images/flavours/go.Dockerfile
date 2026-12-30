@@ -7,5 +7,6 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends gcc libc6-dev \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=go /usr/local/go /usr/local/go
-ENV PATH=/usr/local/go/bin:$PATH
+# Tools from go install land in the home volume; last, so they replace nothing.
+ENV PATH=/usr/local/go/bin:$PATH:/home/agent/go/bin
 USER agent

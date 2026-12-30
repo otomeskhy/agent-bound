@@ -11,4 +11,9 @@ COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
  && npm install -g pnpm
+# From here on, global installs go to the home volume. Its folders come last on
+# the PATH, so they cannot replace the agent or the tools above.
+ENV NPM_CONFIG_PREFIX=/home/agent/.local \
+    PNPM_HOME=/home/agent/.local/share/pnpm
+ENV PATH=$PATH:/home/agent/.local/bin:/home/agent/.local/share/pnpm/bin
 USER agent
