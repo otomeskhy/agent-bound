@@ -159,6 +159,8 @@ type container struct {
 	gitName, gitEmail, zone string // empty when not known
 	terminal                bool
 	ports                   []port
+	hide                    []string // files in the project to cover with the empty one
+	empty                   string
 }
 
 func runArgs(c container) []string {
@@ -173,9 +175,11 @@ func runArgs(c container) []string {
 		"--network", network,
 		"--mount", "type=bind,source=" + c.project + ",target=" + c.project,
 		"--mount", "type=volume,source=" + volumeName(c.project, c.agent) + ",target=/home/agent",
-		"--workdir", c.project,
-		"-e", "TERM", "-e", "COLORTERM",
 	}
+	for _, name := range c.hide {
+		args = append(args, "--mount", "type=bind,source="+c.empty+",target="+filepath.Join(c.project, name)+",readonly")
+	}
+	args = append(args, "--workdir", c.project, "-e", "TERM", "-e", "COLORTERM")
 	if c.gitName != "" {
 		args = append(args, "-e", "GIT_AUTHOR_NAME="+c.gitName, "-e", "GIT_COMMITTER_NAME="+c.gitName)
 	}

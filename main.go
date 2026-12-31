@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -92,7 +93,7 @@ func run(args []string) (int, error) {
 	if err := ensureNetwork(network); err != nil {
 		return 0, err
 	}
-	return runAgent(project, o)
+	return runAgent(project, filepath.Join(home, ".config", "agent-bound"), o)
 }
 
 // ensureNetwork creates the network if it is missing. Containers on it reach
@@ -204,7 +205,7 @@ func build(steps []buildStep, hash string, rebuild bool) error {
 	return nil
 }
 
-func runAgent(project string, o options) (int, error) {
+func runAgent(project, configDir string, o options) (int, error) {
 	link, _ := os.Readlink("/etc/localtime") // empty if it is not a link
 	c := container{
 		project: project, flavour: o.flavour, agent: o.agent, agentArgs: o.agentArgs,
@@ -212,6 +213,26 @@ func runAgent(project string, o options) (int, error) {
 		zone:     timeZone(os.Getenv("TZ"), link),
 		terminal: isTerminal(os.Stdin) && isTerminal(os.Stdout),
 		ports:    o.ports,
+	}
+	if !o.allowEnv {
+		hide, tracked, err := findEnvFiles(project)
+		if err != nil {
+			return 0, err
+		}
+		c.hide = hide
+		if len(hide) > 0 {
+			if c.empty, err = emptyFile(configDir); err != nil {
+				return 0, err
+			}
+			fmt.Fprintln(os.Stderr, "Hiding", strings.Join(hide, ", "))
+		}
+		if len(tracked) > 0 {
+			fmt.Fprintf(os.Stderr, "Not hiding %s: in git, so the agent can read it\n", strings.Join(tracked, ", "))
+		}
+	}
+	covered, err := statAll(project, c.hide)
+	if err != nil {
+		return 0, err
 	}
 	for _, p := range c.ports {
 		fmt.Fprintf(os.Stderr, "Opening localhost:%d on your Mac, port %d in the container\n", p.mac, p.container)
@@ -223,7 +244,7 @@ func runAgent(project string, o options) (int, error) {
 	// carry over to the docker process.
 	signal.Notify(make(chan os.Signal, 1), os.Interrupt)
 
-	err := cmd.Run()
+	err = cmd.Run()
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) {
 		return 0, err
@@ -231,6 +252,9 @@ func runAgent(project string, o options) (int, error) {
 	code := cmd.ProcessState.ExitCode()
 	if c.terminal && code != 125 && wantsHint(o.agentArgs) { // 125: docker could not start the container
 		fmt.Fprint(os.Stderr, resumeHint(project, o.flavour, o.agent))
+	}
+	if names := replaced(project, covered); len(names) > 0 {
+		fmt.Fprintf(os.Stderr, "\nWarning: %s was replaced while the agent ran, which made it readable. Replace its keys if that matters.\n", strings.Join(names, ", "))
 	}
 	return code, nil
 }

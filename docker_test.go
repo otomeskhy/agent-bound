@@ -170,6 +170,7 @@ func TestRunArgs(t *testing.T) {
 		project: project, flavour: "node", agent: "claude", agentArgs: []string{"--continue"},
 		gitName: "Me", gitEmail: "me@example.com", zone: "Europe/Amsterdam", terminal: true,
 		ports: []port{{3000, 3000}, {8081, 8080}},
+		empty: "/Users/me/.config/agent-bound/empty", hide: []string{".env", "apps/web/.env"},
 	})
 	want := []string{
 		"run", "--rm", "-it", "--init",
@@ -178,6 +179,8 @@ func TestRunArgs(t *testing.T) {
 		"--network", "agent-bound",
 		"--mount", "type=bind,source=/Users/me/my shop,target=/Users/me/my shop",
 		"--mount", "type=volume,source=" + volumeName(project, "claude") + ",target=/home/agent",
+		"--mount", "type=bind,source=/Users/me/.config/agent-bound/empty,target=/Users/me/my shop/.env,readonly",
+		"--mount", "type=bind,source=/Users/me/.config/agent-bound/empty,target=/Users/me/my shop/apps/web/.env,readonly",
 		"--workdir", "/Users/me/my shop",
 		"-e", "TERM", "-e", "COLORTERM",
 		"-e", "GIT_AUTHOR_NAME=Me", "-e", "GIT_COMMITTER_NAME=Me",
