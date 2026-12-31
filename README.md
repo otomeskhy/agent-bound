@@ -40,7 +40,8 @@ Files named `.env` or `.env.<something>` look empty to the agent. Your real file
 - Exit the agent before you change a `.env`. A program that replaces the file instead of editing it makes it readable for the running agent; agent-bound warns you about that at exit.
 - A `.env` you create while an agent runs is readable until the next start.
 - If git tracks your `.env`, the agent can still find it in the history, and git shows the file as emptied in the container. Check that the agent does not commit that, or use `--allow-env`.
-- Credentials in other files are not hidden.
+- `.env` files in folders named `.git`, `node_modules` or `vendor` inside the project are not hidden.
+- Credentials in other files, such as `.envrc`, are not hidden.
 - This keeps agents from coming across your keys. One that looks for them on purpose can get around it, for example by reading `.ENV`, which is the same file on most Macs.
 
 To give agents credentials of their own in a project:

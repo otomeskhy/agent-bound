@@ -24,7 +24,7 @@ func findEnvFiles(project string) (hide, unread []string, err error) {
 			return nil
 		}
 		if d.IsDir() {
-			if slices.Contains([]string{".git", "node_modules", "vendor"}, d.Name()) {
+			if path != project && slices.Contains([]string{".git", "node_modules", "vendor"}, d.Name()) {
 				return fs.SkipDir
 			}
 			return nil

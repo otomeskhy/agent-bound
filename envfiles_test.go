@@ -101,3 +101,14 @@ func TestEmptyFile(t *testing.T) {
 		t.Errorf("folder: got %v, %v; want it private", info, err)
 	}
 }
+
+// Folders with these names are skipped inside a project, but can also be one.
+func TestFindEnvFilesInAProjectNamedLikeASkippedFolder(t *testing.T) {
+	for _, name := range []string{"vendor", "node_modules"} {
+		dir := filepath.Join(t.TempDir(), name)
+		write(t, filepath.Join(dir, ".env"), "KEY=x")
+		if hide, _, err := findEnvFiles(dir); err != nil || !slices.Equal(hide, []string{".env"}) {
+			t.Errorf("%s: got %q, %v; want .env", name, hide, err)
+		}
+	}
+}
