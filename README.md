@@ -4,7 +4,7 @@
 
 Runs a coding agent on a project folder inside a Docker container. The agent works without permission prompts, and can only see that project, not the rest of your Mac.
 
-Agents: Claude Code (`claude`) and Antigravity (`agy`). Flavours: `base`, `node` and `go`.
+Agents: Claude Code (`claude`) and Antigravity (`agy`). Flavours: `base`, `node`, `go` and `jvm` (JDK 21, for projects that bring their own `gradlew`).
 
 ## Install
 
@@ -92,6 +92,7 @@ agent-bound protects your Mac from an agent's mistakes. It is not built to conta
 - It refuses your home folder, `~/Library`, hidden folders in your home, such as `~/.ssh`, and any folder that holds agent-bound's own credentials.
 - The agent can commit, using your git name and email, but has no SSH keys. Push from your Mac.
 - Dependencies with native binaries, such as some in `node_modules`, differ between macOS and Linux. You may need to reinstall them when switching.
+- Do not run Gradle on your Mac and in the container at the same time: they share the project's `build` and `.gradle` folders.
 - Git worktrees whose main repository is outside the project folder do not work.
 
 ## License

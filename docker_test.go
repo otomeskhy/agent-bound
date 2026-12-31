@@ -339,7 +339,7 @@ func TestNames(t *testing.T) {
 	if got, want := names(images, "images/agents"), []string{"agy", "claude"}; !slices.Equal(got, want) {
 		t.Errorf("agents: got %v, want %v", got, want)
 	}
-	if got, want := names(images, "images/flavours"), []string{"go", "node"}; !slices.Equal(got, want) {
+	if got, want := names(images, "images/flavours"), []string{"go", "jvm", "node"}; !slices.Equal(got, want) {
 		t.Errorf("flavours: got %v, want %v", got, want)
 	}
 }

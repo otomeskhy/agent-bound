@@ -23,7 +23,7 @@ jobs:
       - run: go build -o agent-bound .
       - name: Build every image and start its agent
         run: |
-          for flavour in base node go; do
+          for flavour in base node go jvm; do
             for agent in claude agy; do
               ./agent-bound . --flavour $flavour --agent $agent -- --version < /dev/null
             done
