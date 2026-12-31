@@ -1,0 +1,122 @@
+package main
+
+import (
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+// TestRealContainer checks what agent-bound promises, in a real container. A
+// shell takes the place of the agent, which needs a login.
+func TestRealContainer(t *testing.T) {
+	if os.Getenv("AGENT_BOUND_DOCKER") != "1" {
+		t.Skip("set AGENT_BOUND_DOCKER=1 to run it; it builds the node image")
+	}
+	docker, err := exec.LookPath("docker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Docker takes the last --entrypoint, so this one is only a default. Its
+	// own settings are in the real home folder.
+	bin := t.TempDir()
+	script := fmt.Sprintf("#!/bin/sh\nexport HOME='%s'\nif [ \"$1\" = run ]; then shift; exec '%s' run --entrypoint sh \"$@\"; fi\nexec '%s' \"$@\"\n", os.Getenv("HOME"), docker, docker)
+	if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+
+	home := fakeHome(t)
+	t.Setenv("HOME", home)
+	project := filepath.Join(home, "shop")
+	write(t, filepath.Join(project, ".env"), "KEY=secret\n")
+	write(t, filepath.Join(project, ".env.example"), "KEY=example\n")
+	write(t, filepath.Join(project, "package.json"), "{}")
+	write(t, credentialsFile(filepath.Join(home, ".config", "agent-bound"), project), "TOKEN='abc def'\n")
+	// On Linux the container's user is not the one running this test.
+	os.Chmod(project, 0o755)
+	for _, name := range []string{".env", ".env.example", "package.json"} {
+		os.Chmod(filepath.Join(project, name), 0o644)
+	}
+	t.Cleanup(func() {
+		if out, err := exec.Command(docker, "volume", "rm", volumeName(project, "claude")).CombinedOutput(); err != nil {
+			t.Errorf("removing the volume: %v %s", err, out)
+		}
+	})
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mac := listener.Addr().(*net.TCPAddr).Port
+	listener.Close()
+
+	// The server stops by itself after one answer, or after a minute.
+	answer := make(chan string, 1)
+	go func() {
+		for range 600 {
+			if r, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d", mac)); err == nil {
+				body, err := io.ReadAll(r.Body)
+				r.Body.Close()
+				if err == nil {
+					answer <- string(body)
+					return
+				}
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+		answer <- "no answer"
+	}()
+	out := inContainer(t, project, `
+echo "env: [$(cat .env)]"
+(echo x > .env) 2>/dev/null && echo "env: written"
+cat .env.example
+echo "token: [$TOKEN]"
+echo kept > node_modules/marker && echo "modules: written"
+node -e 'const s = require("http").createServer((q, r) => { r.setHeader("connection", "close"); r.end("hello"); s.close() }).listen(8080, "0.0.0.0"); setTimeout(() => process.exit(1), 60000).unref()'
+`, "--port", fmt.Sprintf("%d:8080", mac))
+	if want := "env: []\nKEY=example\ntoken: [abc def]\nmodules: written\n"; out != want {
+		t.Errorf("got\n%swant\n%s", out, want)
+	}
+	if got := <-answer; got != "hello" {
+		t.Errorf("port: got %q", got)
+	}
+
+	if data, err := os.ReadFile(filepath.Join(project, ".env")); err != nil || string(data) != "KEY=secret\n" {
+		t.Errorf("the real .env changed: %q, %v", data, err)
+	}
+	if entries, err := os.ReadDir(filepath.Join(project, "node_modules")); err != nil || len(entries) > 0 {
+		t.Errorf("the real node_modules is not empty: %v, %v", entries, err)
+	}
+	if out := inContainer(t, project, "cat node_modules/marker"); out != "kept\n" {
+		t.Errorf("node_modules in the next container: got %q", out)
+	}
+}
+
+// inContainer runs a shell script the way an agent is run.
+func inContainer(t *testing.T, project, script string, flags ...string) string {
+	t.Helper()
+	f, err := os.Create(filepath.Join(t.TempDir(), "out"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	stdout := os.Stdout
+	os.Stdout = f
+	defer func() { os.Stdout = stdout }()
+
+	args := append([]string{project, "--flavour", "node", "--agent", "claude"}, flags...)
+	if code, err := run(append(args, "--", "-c", script)); err != nil || code != 0 {
+		t.Errorf("exit code %d, %v", code, err)
+	}
+	data, err := os.ReadFile(f.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}

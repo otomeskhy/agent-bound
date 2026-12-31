@@ -28,3 +28,7 @@ jobs:
               ./agent-bound . --flavour $flavour --agent $agent -- --version < /dev/null
             done
           done
+      - name: Check hiding, credentials, ports and node_modules in a container
+        run: go test -count=1 -run TestRealContainer -v .
+        env:
+          AGENT_BOUND_DOCKER: 1
