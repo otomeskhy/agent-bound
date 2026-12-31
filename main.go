@@ -262,6 +262,7 @@ func runAgent(project, configDir, env string, o options) (int, error) {
 		terminal: isTerminal(os.Stdin) && isTerminal(os.Stdout),
 		ports:    o.ports,
 		envFile:  env != "",
+		modules:  separateModules(project, o.flavour),
 	}
 	if !o.allowEnv {
 		hide, unread, err := findEnvFiles(project)
@@ -285,6 +286,14 @@ func runAgent(project, configDir, env string, o options) (int, error) {
 	}
 	for _, p := range c.ports {
 		fmt.Fprintf(os.Stderr, "Opening localhost:%d on your Mac, port %d in the container\n", p.mac, p.container)
+	}
+	if c.modules {
+		prepare := exec.Command("docker", prepareArgs(c)...)
+		prepare.Stderr = os.Stderr
+		if err := prepare.Run(); err != nil {
+			return 0, fmt.Errorf("making a separate node_modules: %w", err)
+		}
+		fmt.Fprintln(os.Stderr, "Using a separate node_modules; install packages in the container too")
 	}
 	cmd := exec.Command("docker", runArgs(c)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr

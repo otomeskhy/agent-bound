@@ -15,7 +15,7 @@ func TestRun(t *testing.T) {
 	write(t, filepath.Join(project, ".env"), "SECRET=x")
 	write(t, credentialsFile(filepath.Join(home, ".config", "agent-bound"), project), "export TOKEN='abc'\n")
 	start := func(t *testing.T, args ...string) (string, error) {
-		log := fakeDocker(t, "exit 1; elif [ \"$1\" = run ]; then cat <&3 >> \"$(dirname \"$0\")/log\"")
+		log := fakeDocker(t, "exit 1; elif [ -e /dev/fd/3 ]; then cat <&3 >> \"$(dirname \"$0\")/log\"")
 		t.Setenv("HOME", home)
 		_, err := run(append([]string{"--flavour", "base", "--agent", "claude"}, args...))
 		data, _ := os.ReadFile(log)
@@ -34,6 +34,12 @@ func TestRun(t *testing.T) {
 	}
 	if log, _ := start(t, project, "--allow-env"); !strings.Contains(log, "\nrun ") || strings.Contains(log, cover) {
 		t.Errorf("--allow-env: the file is still covered, or nothing ran:\n%s", log)
+	}
+
+	write(t, filepath.Join(project, "package.json"), "{}")
+	log, _ = start(t, project, "--flavour", "node")
+	if prepare, agent := strings.Index(log, "--entrypoint mkdir"), strings.Index(log, "volume-subpath"); prepare < 0 || agent < prepare {
+		t.Errorf("the folder for node_modules is not made before it is mounted:\n%s", log)
 	}
 
 	mkdir(t, filepath.Join(home, "dotfiles"))

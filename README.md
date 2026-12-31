@@ -8,7 +8,7 @@ Agents: Claude Code (`claude`) and Antigravity (`agy`). Flavours: `base`, `node`
 
 ## Install
 
-You need macOS, Docker Desktop and Go 1.24 or newer.
+You need macOS, Docker Desktop with Docker Engine 26 or newer, and Go 1.24 or newer.
 
 ```
 go install github.com/otomeskhy/agent-bound@latest
@@ -72,6 +72,14 @@ docker volume rm <name>                        # forget one: login and history a
 
 Moving or renaming a project starts a new volume. The old one stays until you remove it.
 
+## Node projects
+
+Packages with native parts differ between macOS and Linux. In the `node` flavour, a project with a `package.json` therefore gets its own `node_modules` in the container, kept in the volume. Your Mac's folder stays as it is. Install packages once on each side.
+
+- Only the top folder is separate. In a pnpm workspace that is enough. With npm, packages in a `node_modules` deeper in the project are shared with your Mac.
+- If `node_modules` is a link, it is not separated.
+- Flavours you add yourself do not get this.
+
 ## Add a flavour or agent
 
 In a clone of this repo, add one file and run `go install .` again:
@@ -91,7 +99,7 @@ agent-bound protects your Mac from an agent's mistakes. It is not built to conta
 - Two runs of the same agent on the same project share history and login. Different agents on the same project share only the project files.
 - It refuses your home folder, `~/Library`, hidden folders in your home, such as `~/.ssh`, and any folder that holds agent-bound's own credentials.
 - The agent can commit, using your git name and email, but has no SSH keys. Push from your Mac.
-- Dependencies with native binaries, such as some in `node_modules`, differ between macOS and Linux. You may need to reinstall them when switching.
+- Other dependencies with native binaries, such as a Python `.venv`, differ between macOS and Linux. You may need to reinstall them when switching.
 - Do not run Gradle on your Mac and in the container at the same time: they share the project's `build` and `.gradle` folders.
 - Git worktrees whose main repository is outside the project folder do not work.
 

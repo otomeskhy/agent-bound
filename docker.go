@@ -199,6 +199,38 @@ type container struct {
 	hide                    []string // files in the project to cover with the empty one
 	empty                   string
 	envFile                 bool // read variables from file descriptor 3
+	modules                 bool // give the container its own node_modules
+}
+
+// limits apply to every container.
+var limits = []string{
+	"--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+	"--pids-limit", "4096", // stops a fork bomb, far above normal use
+}
+
+// modulesFolder is where the container's own node_modules is in the home volume.
+const modulesFolder = ".agent-bound/node_modules"
+
+// separateModules tells whether to give the container its own node_modules:
+// native packages for macOS do not work on Linux, and the other way round.
+func separateModules(project, flavour string) bool {
+	if flavour != "node" {
+		return false
+	}
+	if _, err := os.Stat(filepath.Join(project, "package.json")); err != nil {
+		return false
+	}
+	info, err := os.Lstat(filepath.Join(project, "node_modules"))
+	return errors.Is(err, fs.ErrNotExist) || err == nil && info.IsDir()
+}
+
+// prepareArgs creates modulesFolder, as Docker only mounts one that exists. It
+// uses the agent's image, so that a new volume is filled as usual.
+func prepareArgs(c container) []string {
+	args := append([]string{"run", "--rm"}, limits...)
+	return append(args, "--network", "none",
+		"--mount", "type=volume,source="+volumeName(c.project, c.agent)+",target=/home/agent",
+		"--entrypoint", "mkdir", imageName(c.flavour, c.agent), "-p", "/home/agent/"+modulesFolder)
 }
 
 func runArgs(c container) []string {
@@ -206,13 +238,15 @@ func runArgs(c container) []string {
 	if c.terminal { // docker refuses -t without one
 		interactive = "-it"
 	}
-	args := []string{
-		"run", "--rm", interactive, "--init",
-		"--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-		"--pids-limit", "4096", // stops a fork bomb, far above normal use
+	volume := "type=volume,source=" + volumeName(c.project, c.agent)
+	args := append([]string{"run", "--rm", interactive, "--init"}, limits...)
+	args = append(args,
 		"--network", network,
-		"--mount", "type=bind,source=" + c.project + ",target=" + c.project,
-		"--mount", "type=volume,source=" + volumeName(c.project, c.agent) + ",target=/home/agent",
+		"--mount", "type=bind,source="+c.project+",target="+c.project,
+		"--mount", volume+",target=/home/agent",
+	)
+	if c.modules {
+		args = append(args, "--mount", volume+",target="+filepath.Join(c.project, "node_modules")+",volume-subpath="+modulesFolder)
 	}
 	for _, name := range c.hide {
 		args = append(args, "--mount", "type=bind,source="+c.empty+",target="+filepath.Join(c.project, name)+",readonly")

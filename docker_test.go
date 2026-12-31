@@ -335,6 +335,54 @@ func TestResumeHint(t *testing.T) {
 	}
 }
 
+func TestSeparateModules(t *testing.T) {
+	for name, tt := range map[string]struct {
+		flavour, pkg string // pkg: where to put a package.json
+		modules      string
+		want         bool
+	}{
+		"not installed yet": {"node", "package.json", "", true},
+		"installed":         {"node", "package.json", "folder", true},
+		"link":              {"node", "package.json", "link", false},
+		"file":              {"node", "package.json", "file", false},
+		"no package.json":   {"node", "app/package.json", "", false},
+		"other flavour":     {"go", "package.json", "", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			project := t.TempDir()
+			write(t, filepath.Join(project, tt.pkg), "{}")
+			modules := filepath.Join(project, "node_modules")
+			switch tt.modules {
+			case "folder":
+				mkdir(t, modules)
+			case "link":
+				symlink(t, t.TempDir(), modules)
+			case "file":
+				write(t, modules, "")
+			}
+			if got := separateModules(project, tt.flavour); got != tt.want {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestRunArgsWithSeparateModules(t *testing.T) {
+	c := container{project: "/p", flavour: "node", agent: "claude", modules: true}
+	home := "type=volume,source=" + volumeName("/p", "claude")
+	mount := "--mount " + home + ",target=/p/node_modules,volume-subpath=.agent-bound/node_modules "
+	if got := strings.Join(runArgs(c), " "); !strings.Contains(got, mount) {
+		t.Errorf("got %s, want %s", got, mount)
+	}
+
+	got := strings.Join(prepareArgs(c), " ")
+	want := "run --rm --cap-drop ALL --security-opt no-new-privileges --pids-limit 4096 --network none" +
+		" --mount " + home + ",target=/home/agent --entrypoint mkdir agent-bound/node-claude -p /home/agent/.agent-bound/node_modules"
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
+
 func TestNames(t *testing.T) {
 	if got, want := names(images, "images/agents"), []string{"agy", "claude"}; !slices.Equal(got, want) {
 		t.Errorf("agents: got %v, want %v", got, want)
