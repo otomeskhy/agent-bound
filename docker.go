@@ -67,7 +67,32 @@ func projectPath(path, home string) (string, error) {
 			return "", fmt.Errorf("refusing to run in ~/%s: it can hold private logins and keys", name)
 		}
 	}
-	return project, nil
+	return spellingOnDisk(project), nil
+}
+
+// spellingOnDisk returns the path with the letter case and accents its folders
+// were made with. macOS accepts others too, but the project's volume and
+// credentials are found by its exact path. The path must be free of links.
+func spellingOnDisk(path string) string {
+	parent := filepath.Dir(path)
+	if parent == path {
+		return path
+	}
+	result := filepath.Join(spellingOnDisk(parent), filepath.Base(path))
+	entries, err := os.ReadDir(parent)
+	if err != nil || slices.ContainsFunc(entries, func(e fs.DirEntry) bool { return e.Name() == filepath.Base(path) }) {
+		return result // when the parent cannot be listed, trust what was typed
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return result
+	}
+	for _, e := range entries {
+		if other, err := e.Info(); err == nil && os.SameFile(info, other) {
+			return filepath.Join(filepath.Dir(result), e.Name())
+		}
+	}
+	return result
 }
 
 // mountable is false for paths that would break up a --mount value. After a

@@ -469,3 +469,31 @@ func TestGitConfigPrefersTheProject(t *testing.T) {
 		t.Errorf("name not set: got %q", got)
 	}
 }
+
+// Otherwise the same folder gets a second volume and credentials file.
+func TestProjectPathUsesTheSpellingOnDisk(t *testing.T) {
+	home := fakeHome(t)
+	want := filepath.Join(home, "Code", "Café")
+	mkdir(t, want)
+	for _, typed := range []string{"code/Café", "Code/café", "CODE/CAFÉ", "Code/Cafe\u0301"} {
+		path := filepath.Join(home, typed)
+		if _, err := os.Stat(path); err != nil {
+			t.Skip("this filesystem tells the spellings apart")
+		}
+		if got, err := projectPath(path, home); err != nil || got != want {
+			t.Errorf("projectPath(%q) = %q, %v; want %q", path, got, err, want)
+		}
+	}
+}
+
+func TestProjectPathBelowAFolderThatCannotBeListed(t *testing.T) {
+	home := fakeHome(t)
+	closed := filepath.Join(home, "closed")
+	want := filepath.Join(closed, "shop")
+	mkdir(t, want)
+	os.Chmod(closed, 0o100)
+	defer os.Chmod(closed, 0o700)
+	if got, err := projectPath(want, home); err != nil || got != want {
+		t.Errorf("got %q, %v; want %q", got, err, want)
+	}
+}
