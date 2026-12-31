@@ -29,6 +29,9 @@ func checkConfigDir(project, dir string) error {
 	if err != nil {
 		return err
 	}
+	if !mountable(dir) {
+		return fmt.Errorf("%q: Docker cannot mount a path with a comma, double quote or control character", dir)
+	}
 	for _, inside := range []bool{contains(project, dir), contains(dir, project)} {
 		if inside {
 			return fmt.Errorf("refusing to run in %s: agent-bound keeps credentials in %s", project, dir)

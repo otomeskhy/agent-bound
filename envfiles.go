@@ -32,8 +32,7 @@ func findEnvFiles(project string) (hide, unread []string, err error) {
 		if !isEnvName(d.Name()) {
 			return nil
 		}
-		// Skip links to nothing: Docker would create the missing file.
-		if info, err := os.Stat(path); err != nil || info.IsDir() {
+		if d.Type()&fs.ModeSymlink != 0 && !linksToFileIn(project, path) {
 			return nil
 		}
 		if !mountable(name) {
@@ -43,6 +42,22 @@ func findEnvFiles(project string) (hide, unread []string, err error) {
 		return nil
 	})
 	return hide, unread, err
+}
+
+// linksToFileIn is false for links to nothing, as Docker would create the
+// missing file, and for links out of the project, which lead nowhere in the
+// container.
+func linksToFileIn(project, link string) bool {
+	project, err := filepath.EvalSymlinks(project)
+	if err != nil {
+		return false
+	}
+	target, err := filepath.EvalSymlinks(link)
+	if err != nil || !strings.HasPrefix(target, project+"/") {
+		return false
+	}
+	info, err := os.Stat(target)
+	return err == nil && !info.IsDir()
 }
 
 func isEnvName(name string) bool {

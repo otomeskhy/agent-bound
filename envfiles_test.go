@@ -17,7 +17,11 @@ func write(t *testing.T, path, content string) {
 }
 
 func TestFindEnvFiles(t *testing.T) {
-	dir := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, "shop")
 	at := func(name string) string { return filepath.Join(dir, name) }
 	for _, name := range []string{
 		".env", ".env.local", "apps/web/.env", "closed/.env", // wanted, except for the last
@@ -28,6 +32,9 @@ func TestFindEnvFiles(t *testing.T) {
 	}
 	symlink(t, "secret", at(".env.link"))
 	symlink(t, "missing", at(".env.broken"))
+	write(t, filepath.Join(root, "shop-2", "secret"), "KEY=x")
+	symlink(t, "../shop-2/secret", at(".env.outside"))
+	symlink(t, "/dev/null", at(".env.device"))
 	symlink(t, "apps", at(".env.folder"))
 	os.Chmod(at("closed"), 0)
 	defer os.Chmod(at("closed"), 0o700)

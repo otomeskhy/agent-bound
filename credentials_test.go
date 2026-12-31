@@ -60,6 +60,14 @@ func TestCheckConfigDir(t *testing.T) {
 	}
 }
 
+func TestCheckConfigDirRefusesPathsDockerCannotMount(t *testing.T) {
+	home := fakeHome(t)
+	mkdir(t, filepath.Join(home, "code"))
+	if err := checkConfigDir(filepath.Join(home, "code"), filepath.Join(home, "a,b", "agent-bound")); err == nil {
+		t.Error("got no error")
+	}
+}
+
 func TestCredentialsFileIsPerProject(t *testing.T) {
 	a, b := credentialsFile("/c", "/Users/me/code/shop"), credentialsFile("/c", "/Users/me/work/shop")
 	if a == b {
