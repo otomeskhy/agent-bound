@@ -9,12 +9,15 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 )
 
 type options struct {
 	path, flavour, agent string // empty when not given
 	rebuild              bool
+	allowEnv, editEnv    bool
+	ports                []port
 	agentArgs            []string // everything after --
 }
 
@@ -29,6 +32,13 @@ func parseArgs(args []string) (options, error) {
 	fs.StringVar(&o.flavour, "flavour", "", "")
 	fs.StringVar(&o.agent, "agent", "", "")
 	fs.BoolVar(&o.rebuild, "rebuild", false, "")
+	fs.BoolVar(&o.allowEnv, "allow-env", false, "")
+	fs.BoolVar(&o.editEnv, "edit-env", false, "")
+	fs.Func("port", "", func(s string) error {
+		p, err := parsePort(s)
+		o.ports = append(o.ports, p)
+		return err
+	})
 
 	// The flag package stops at the first non-flag, so take that as the
 	// path and carry on with the rest.
@@ -138,4 +148,22 @@ func rawTerminal() (restore func(), err error) {
 		return nil, err
 	}
 	return func() { stty(saved) }, nil
+}
+
+// port is a port on the Mac and the one in the container it leads to.
+type port struct{ mac, container uint16 }
+
+// parsePort accepts only numbers, never an address, because that could open
+// the port to the network.
+func parsePort(s string) (port, error) {
+	mac, inside, both := strings.Cut(s, ":")
+	if !both {
+		inside = mac
+	}
+	m, err1 := strconv.ParseUint(mac, 10, 16)
+	c, err2 := strconv.ParseUint(inside, 10, 16)
+	if err1 != nil || err2 != nil || m == 0 || c == 0 {
+		return port{}, errors.New("use a port like 3000, or 8081:8080 for 8081 on the Mac and 8080 in the container")
+	}
+	return port{uint16(m), uint16(c)}, nil
 }

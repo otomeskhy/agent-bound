@@ -19,6 +19,8 @@ func TestParseArgs(t *testing.T) {
 		{"nothing", nil, options{}},
 		{"path first", []string{"p", "--flavour", "node", "--agent", "agy"}, options{path: "p", flavour: "node", agent: "agy"}},
 		{"path between flags", []string{"--flavour", "node", "p", "--rebuild"}, options{path: "p", flavour: "node", rebuild: true}},
+		{"ports", []string{"--port", "3000", "p", "--port", "8081:8080"}, options{path: "p", ports: []port{{3000, 3000}, {8081, 8080}}}},
+		{"env flags", []string{"--allow-env", "--edit-env"}, options{allowEnv: true, editEnv: true}},
 		{"agent args untouched", []string{"--agent", "claude", "--", "--rebuild", "x"}, options{agent: "claude", agentArgs: []string{"--rebuild", "x"}}},
 	}
 	for _, tt := range tests {
@@ -43,6 +45,17 @@ func TestParseArgsErrors(t *testing.T) {
 	}
 	if _, err := parseArgs([]string{"--help"}); !errors.Is(err, flag.ErrHelp) {
 		t.Errorf("--help: got %v, want flag.ErrHelp", err)
+	}
+}
+
+func TestParsePortRefuses(t *testing.T) {
+	for _, s := range []string{"", "0", "65536", "+1", "a", "1:2:3", "0.0.0.0:3000", "0.0.0.0:3000:3000", "3000:", ":3000", "3000/udp", " 3000"} {
+		if got, err := parsePort(s); err == nil {
+			t.Errorf("%q: got %v, want an error", s, got)
+		}
+	}
+	if _, err := parseArgs([]string{"--port", "0.0.0.0:3000:3000"}); err == nil || !strings.Contains(err.Error(), "8081:8080") {
+		t.Errorf("got %v, want an error with an example", err)
 	}
 }
 

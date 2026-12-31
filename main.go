@@ -205,10 +205,18 @@ func build(steps []buildStep, hash string, rebuild bool) error {
 }
 
 func runAgent(project string, o options) (int, error) {
-	terminal := isTerminal(os.Stdin) && isTerminal(os.Stdout)
 	link, _ := os.Readlink("/etc/localtime") // empty if it is not a link
-	zone := timeZone(os.Getenv("TZ"), link)
-	cmd := exec.Command("docker", runArgs(project, o.flavour, o.agent, gitConfig(project, "user.name"), gitConfig(project, "user.email"), zone, terminal, o.agentArgs)...)
+	c := container{
+		project: project, flavour: o.flavour, agent: o.agent, agentArgs: o.agentArgs,
+		gitName: gitConfig(project, "user.name"), gitEmail: gitConfig(project, "user.email"),
+		zone:     timeZone(os.Getenv("TZ"), link),
+		terminal: isTerminal(os.Stdin) && isTerminal(os.Stdout),
+		ports:    o.ports,
+	}
+	for _, p := range c.ports {
+		fmt.Fprintf(os.Stderr, "Opening localhost:%d on your Mac, port %d in the container\n", p.mac, p.container)
+	}
+	cmd := exec.Command("docker", runArgs(c)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 
 	// Leave Ctrl-C to the agent. Catching it, unlike ignoring it, does not
@@ -221,7 +229,7 @@ func runAgent(project string, o options) (int, error) {
 		return 0, err
 	}
 	code := cmd.ProcessState.ExitCode()
-	if terminal && code != 125 && wantsHint(o.agentArgs) { // 125: docker could not start the container
+	if c.terminal && code != 125 && wantsHint(o.agentArgs) { // 125: docker could not start the container
 		fmt.Fprint(os.Stderr, resumeHint(project, o.flavour, o.agent))
 	}
 	return code, nil

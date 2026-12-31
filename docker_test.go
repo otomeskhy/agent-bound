@@ -166,7 +166,11 @@ func TestVolumeName(t *testing.T) {
 
 func TestRunArgs(t *testing.T) {
 	const project = "/Users/me/my shop"
-	got := runArgs(project, "node", "claude", "Me", "me@example.com", "Europe/Amsterdam", true, []string{"--continue"})
+	got := runArgs(container{
+		project: project, flavour: "node", agent: "claude", agentArgs: []string{"--continue"},
+		gitName: "Me", gitEmail: "me@example.com", zone: "Europe/Amsterdam", terminal: true,
+		ports: []port{{3000, 3000}, {8081, 8080}},
+	})
 	want := []string{
 		"run", "--rm", "-it", "--init",
 		"--cap-drop", "ALL", "--security-opt", "no-new-privileges",
@@ -179,22 +183,21 @@ func TestRunArgs(t *testing.T) {
 		"-e", "GIT_AUTHOR_NAME=Me", "-e", "GIT_COMMITTER_NAME=Me",
 		"-e", "GIT_AUTHOR_EMAIL=me@example.com", "-e", "GIT_COMMITTER_EMAIL=me@example.com",
 		"-e", "TZ=Europe/Amsterdam",
+		"-p", "127.0.0.1:3000:3000", "-p", "127.0.0.1:8081:8080",
 		"agent-bound/node-claude", "--continue",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
 
-	noGit := strings.Join(runArgs(project, "node", "claude", "", "", "", true, nil), " ")
-	if strings.Contains(noGit, "GIT_") || strings.Contains(noGit, "TZ") {
-		t.Errorf("variables passed without a value: %s", noGit)
+	plain := strings.Join(runArgs(container{project: project, flavour: "node", agent: "claude"}), " ")
+	for _, unwanted := range []string{"GIT_", "TZ", " -p ", "-it", "--env-file"} {
+		if strings.Contains(plain, unwanted) {
+			t.Errorf("%s passed without being asked for: %s", unwanted, plain)
+		}
 	}
-}
-
-func TestRunArgsWithoutTerminal(t *testing.T) {
-	got := runArgs("/Users/me/shop", "node", "claude", "", "", "", false, nil)
-	if !slices.Contains(got, "-i") || slices.Contains(got, "-it") || slices.Contains(got, "-t") {
-		t.Errorf("want -i without -t: %q", got)
+	if !strings.Contains(plain, " -i ") {
+		t.Errorf("no -i without a terminal: %s", plain)
 	}
 }
 

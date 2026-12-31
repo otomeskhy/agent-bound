@@ -152,9 +152,18 @@ func volumeName(project, agent string) string {
 	return fmt.Sprintf("agent-bound-%s-%s-%x", agent, folder, hash[:6])
 }
 
-func runArgs(project, flavour, agent, gitName, gitEmail, zone string, terminal bool, agentArgs []string) []string {
+// container is what one run needs.
+type container struct {
+	project, flavour, agent string
+	agentArgs               []string
+	gitName, gitEmail, zone string // empty when not known
+	terminal                bool
+	ports                   []port
+}
+
+func runArgs(c container) []string {
 	interactive := "-i"
-	if terminal { // docker refuses -t without one
+	if c.terminal { // docker refuses -t without one
 		interactive = "-it"
 	}
 	args := []string{
@@ -162,22 +171,25 @@ func runArgs(project, flavour, agent, gitName, gitEmail, zone string, terminal b
 		"--cap-drop", "ALL", "--security-opt", "no-new-privileges",
 		"--pids-limit", "4096", // stops a fork bomb, far above normal use
 		"--network", network,
-		"--mount", "type=bind,source=" + project + ",target=" + project,
-		"--mount", "type=volume,source=" + volumeName(project, agent) + ",target=/home/agent",
-		"--workdir", project,
+		"--mount", "type=bind,source=" + c.project + ",target=" + c.project,
+		"--mount", "type=volume,source=" + volumeName(c.project, c.agent) + ",target=/home/agent",
+		"--workdir", c.project,
 		"-e", "TERM", "-e", "COLORTERM",
 	}
-	if gitName != "" {
-		args = append(args, "-e", "GIT_AUTHOR_NAME="+gitName, "-e", "GIT_COMMITTER_NAME="+gitName)
+	if c.gitName != "" {
+		args = append(args, "-e", "GIT_AUTHOR_NAME="+c.gitName, "-e", "GIT_COMMITTER_NAME="+c.gitName)
 	}
-	if gitEmail != "" {
-		args = append(args, "-e", "GIT_AUTHOR_EMAIL="+gitEmail, "-e", "GIT_COMMITTER_EMAIL="+gitEmail)
+	if c.gitEmail != "" {
+		args = append(args, "-e", "GIT_AUTHOR_EMAIL="+c.gitEmail, "-e", "GIT_COMMITTER_EMAIL="+c.gitEmail)
 	}
-	if zone != "" {
-		args = append(args, "-e", "TZ="+zone)
+	if c.zone != "" {
+		args = append(args, "-e", "TZ="+c.zone)
 	}
-	args = append(args, imageName(flavour, agent))
-	return append(args, agentArgs...)
+	for _, p := range c.ports {
+		args = append(args, "-p", fmt.Sprintf("127.0.0.1:%d:%d", p.mac, p.container)) // only this Mac
+	}
+	args = append(args, imageName(c.flavour, c.agent))
+	return append(args, c.agentArgs...)
 }
 
 // resumeHint corrects the resume command agents print on exit, which only
