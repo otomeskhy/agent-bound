@@ -269,6 +269,9 @@ func runAgent(project, configDir, env string, o options) (int, error) {
 		if err != nil {
 			return 0, err
 		}
+		if c.modules { // the container does not see the Mac's
+			hide = slices.DeleteFunc(hide, func(name string) bool { return strings.HasPrefix(name, "node_modules/") })
+		}
 		c.hide = hide
 		if len(hide) > 0 {
 			if c.empty, err = emptyFile(configDir); err != nil {

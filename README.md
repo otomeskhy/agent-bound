@@ -37,6 +37,7 @@ The first run builds the image. After 30 days, agent-bound reminds you at each s
 
 Files named `.env` or `.env.<something>` look empty to the agent. Your real files stay as they are, and apps on your Mac keep reading them. Examples such as `.env.example` stay readable. `--allow-env` shows the agent everything for one run.
 
+- For a `.env` that is a link, the file it leads to is hidden, and the start shows that name.
 - Exit the agent before you change a `.env`. A program that replaces the file instead of editing it makes it readable for the running agent; agent-bound warns you about that at exit.
 - A `.env` you create while an agent runs is readable until the next start.
 - If git tracks your `.env`, the agent can still find it in the history, and git shows the file as emptied in the container. Check that the agent does not commit that, or use `--allow-env`.
@@ -76,6 +77,10 @@ Moving or renaming a project starts a new volume. The old one stays until you re
 
 Packages with native parts differ between macOS and Linux. In the `node` flavour, a project with a `package.json` therefore gets its own `node_modules` in the container, kept in the volume. Your Mac's folder stays as it is. Install packages once on each side.
 
+- Exit the agent before you delete `node_modules` on your Mac. Otherwise the container uses your Mac's folder until the next start. `npm install` and `npm ci` are fine.
+- In the container the folder can be emptied but not removed, so `rm -rf node_modules` ends with an error. Use `npm ci` for a clean install.
+- The choice is made at the start. If the agent creates the `package.json`, start again and install packages on each side.
+- If git tracks your `node_modules`, it shows as deleted in the container. Check that the agent does not commit that.
 - Only the top folder is separate. In a pnpm workspace that is enough. With npm, packages in a `node_modules` deeper in the project are shared with your Mac.
 - If `node_modules` is a link, it is not separated.
 - Flavours you add yourself do not get this.

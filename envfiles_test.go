@@ -31,6 +31,10 @@ func TestFindEnvFiles(t *testing.T) {
 		write(t, at(name), "KEY=x")
 	}
 	symlink(t, "secret", at(".env.link"))
+	symlink(t, "../../.env.local", at("apps/web/.env.local"))
+	write(t, at("packages/config/keys"), "KEY=x")
+	symlink(t, "../packages/config", at("node_modules/config"))
+	symlink(t, "../../node_modules/config/keys", at("apps/web/.env.shared"))
 	symlink(t, "missing", at(".env.broken"))
 	write(t, filepath.Join(root, "shop-2", "secret"), "KEY=x")
 	symlink(t, "../shop-2/secret", at(".env.outside"))
@@ -43,7 +47,7 @@ func TestFindEnvFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{".env", ".env.link", ".env.local", "apps/web/.env"}; !slices.Equal(hide, want) {
+	if want := []string{".env", ".env.local", "apps/web/.env", "packages/config/keys", "secret"}; !slices.Equal(hide, want) {
 		t.Errorf("hide: got %q, want %q", hide, want)
 	}
 	if want := []string{"closed"}; !slices.Equal(unread, want) {

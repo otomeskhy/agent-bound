@@ -10,9 +10,10 @@ import (
 )
 
 // findEnvFiles lists the .env files in the project, as paths inside it, and the
-// folders it could not look into. It does not ask git which files it tracks:
-// the agent can edit the project's git settings, and some of those make git
-// run a program.
+// folders it could not look into. For a link it gives the file the link leads
+// to, as the link can lead elsewhere in the container. It does not ask git which
+// files it tracks: the agent can edit the project's git settings, and some of
+// those make git run a program.
 func findEnvFiles(project string) (hide, unread []string, err error) {
 	err = filepath.WalkDir(project, func(path string, d fs.DirEntry, walkErr error) error {
 		name, err := filepath.Rel(project, path)
@@ -32,8 +33,10 @@ func findEnvFiles(project string) (hide, unread []string, err error) {
 		if !isEnvName(d.Name()) {
 			return nil
 		}
-		if d.Type()&fs.ModeSymlink != 0 && !linksToFileIn(project, path) {
-			return nil
+		if d.Type()&fs.ModeSymlink != 0 {
+			if name = linkedFile(project, path); name == "" {
+				return nil
+			}
 		}
 		if !mountable(name) {
 			return fmt.Errorf("cannot hide %q: Docker cannot mount a path with a comma, double quote or control character; rename it, or use --allow-env", name)
@@ -41,23 +44,27 @@ func findEnvFiles(project string) (hide, unread []string, err error) {
 		hide = append(hide, name)
 		return nil
 	})
-	return hide, unread, err
+	slices.Sort(hide)
+	return slices.Compact(hide), unread, err // Docker refuses to cover a file twice
 }
 
-// linksToFileIn is false for links to nothing, as Docker would create the
-// missing file, and for links out of the project, which lead nowhere in the
-// container.
-func linksToFileIn(project, link string) bool {
+// linkedFile returns the path inside the project of the file a link leads to.
+// It is empty for links to nothing, as Docker would create the missing file,
+// and for links out of the project, which lead nowhere in the container.
+func linkedFile(project, link string) string {
 	project, err := filepath.EvalSymlinks(project)
 	if err != nil {
-		return false
+		return ""
 	}
 	target, err := filepath.EvalSymlinks(link)
-	if err != nil || !strings.HasPrefix(target, project+"/") {
-		return false
+	if err != nil {
+		return ""
 	}
-	info, err := os.Stat(target)
-	return err == nil && !info.IsDir()
+	name, inside := strings.CutPrefix(target, project+"/")
+	if info, err := os.Stat(target); err != nil || info.IsDir() || !inside {
+		return ""
+	}
+	return name
 }
 
 func isEnvName(name string) bool {

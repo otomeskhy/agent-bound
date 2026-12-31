@@ -37,7 +37,16 @@ func TestRun(t *testing.T) {
 	}
 
 	write(t, filepath.Join(project, "package.json"), "{}")
+	write(t, filepath.Join(project, "node_modules", "x", "keys"), "KEY=x")
+	symlink(t, "node_modules/x/keys", filepath.Join(project, ".env.x"))
+	inModules := "target=" + filepath.Join(project, "node_modules", "x")
+	if log, _ := start(t, project); !strings.Contains(log, inModules) {
+		t.Errorf("a file in the shared node_modules is not covered:\n%s", log)
+	}
 	log, _ = start(t, project, "--flavour", "node")
+	if strings.Contains(log, inModules) {
+		t.Errorf("covers a file in the Mac's node_modules, which the container does not see:\n%s", log)
+	}
 	if prepare, agent := strings.Index(log, "--entrypoint mkdir"), strings.Index(log, "volume-subpath"); prepare < 0 || agent < prepare {
 		t.Errorf("the folder for node_modules is not made before it is mounted:\n%s", log)
 	}
