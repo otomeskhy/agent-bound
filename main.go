@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 //go:embed images
@@ -112,6 +113,9 @@ func run(args []string) (int, error) {
 			return 0, err
 		}
 	}
+	if hint := oldImageHint(imageName(o.flavour, o.agent), time.Now()); hint != "" {
+		fmt.Fprintln(os.Stderr, hint)
+	}
 	if err := ensureNetwork(network); err != nil {
 		return 0, err
 	}
@@ -198,6 +202,25 @@ func checkDocker() error {
 func imageCurrent(image, hash string) bool {
 	out, err := exec.Command("docker", "image", "inspect", "--format", `{{index .Config.Labels "`+hashLabel+`"}}`, image).Output()
 	return err == nil && strings.TrimSpace(string(out)) == hash
+}
+
+// oldImageHint suggests --rebuild when the image is a month old, and is empty
+// otherwise. Docker keeps the date when it builds from its cache, so this is
+// the age of what is installed.
+func oldImageHint(image string, now time.Time) string {
+	out, err := exec.Command("docker", "image", "inspect", "--format", "{{.Created}}", image).Output()
+	if err != nil {
+		return ""
+	}
+	created, err := time.Parse(time.RFC3339, strings.TrimSpace(string(out)))
+	if err != nil || created.Year() < 2000 { // some builders leave the date out
+		return ""
+	}
+	days := int(now.Sub(created).Hours() / 24)
+	if days < 30 {
+		return ""
+	}
+	return fmt.Sprintf("This image is %d days old; add --rebuild to update the agent and tools", days)
 }
 
 // build runs the steps and labels the last image, the one that is run.

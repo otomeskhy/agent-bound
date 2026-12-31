@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 )
 
 // fakeHome returns a resolved home folder inside a temporary parent.
@@ -495,5 +496,27 @@ func TestProjectPathBelowAFolderThatCannotBeListed(t *testing.T) {
 	defer os.Chmod(closed, 0o700)
 	if got, err := projectPath(want, home); err != nil || got != want {
 		t.Errorf("got %q, %v; want %q", got, err, want)
+	}
+}
+
+func TestOldImageHint(t *testing.T) {
+	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	for name, tt := range map[string]struct{ inspect, want string }{
+		"29 days":    {"echo 2026-12-02T12:00:00.123456789Z", ""},
+		"30 days":    {"echo 2026-12-01T12:00:00Z", "30 days old"},
+		"missing":    {"exit 1", ""},
+		"unreadable": {"echo", ""},
+		"no date":    {"echo 0001-01-01T00:00:00Z", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fakeDocker(t, tt.inspect)
+			got := oldImageHint("agent-bound/base-agy", now)
+			if tt.want == "" && got != "" || !strings.Contains(got, tt.want) {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+			if got != "" && !strings.Contains(got, "--rebuild") {
+				t.Errorf("%q does not say how to update", got)
+			}
+		})
 	}
 }
