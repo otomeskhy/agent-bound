@@ -38,7 +38,11 @@ func TestRealContainer(t *testing.T) {
 	write(t, filepath.Join(project, ".env.example"), "KEY=example\n")
 	write(t, filepath.Join(project, "package.json"), "{}")
 	write(t, credentialsFile(filepath.Join(home, ".config", "agent-bound"), project), "TOKEN='abc def'\n")
-	// On Linux the container's user is not the one running this test.
+	// On Linux the container's user is not the one running this test. Let it
+	// write to the covering file, so that only the mount can stop it.
+	empty := filepath.Join(home, ".config", "agent-bound", "empty")
+	write(t, empty, "")
+	os.Chmod(empty, 0o666)
 	os.Chmod(project, 0o755)
 	for _, name := range []string{".env", ".env.example", "package.json"} {
 		os.Chmod(filepath.Join(project, name), 0o644)
