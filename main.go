@@ -20,7 +20,8 @@ import (
 //go:embed images
 var images embed.FS
 
-const usage = `Usage: agent-bound [PATH] [--flavour NAME] [--agent NAME] [--rebuild] [-- AGENT_ARGS...]
+const usage = `Usage: agent-bound [PATH] [--flavour NAME] [--agent NAME] [--port PORT]... [--allow-env] [--rebuild] [-- AGENT_ARGS...]
+       agent-bound [PATH] --edit-env
 
 Runs a coding agent on a project folder inside a Docker container.
 PATH defaults to the current folder. A missing flavour or agent is asked for.
@@ -28,6 +29,10 @@ PATH defaults to the current folder. A missing flavour or agent is asked for.
   --flavour NAME  tools in the image: %s
   --agent NAME    agent to run: %s
   --rebuild       rebuild the image, which also updates the agent and tools
+  --port PORT     open a port of the container on this Mac only: 3000, or
+                  8081:8080 for 8081 on the Mac and 8080 in the container
+  --allow-env     let the agent read the .env files in the project
+  --edit-env      edit the variables that agents get in this project
   -- AGENT_ARGS   passed to the agent, for example: -- --continue
 `
 
@@ -62,6 +67,23 @@ func run(args []string) (int, error) {
 		return 0, err
 	}
 
+	configDir := filepath.Join(home, ".config", "agent-bound")
+	if err := checkConfigDir(project, configDir); err != nil {
+		return 0, err
+	}
+	credentials := credentialsFile(configDir, project)
+	if o.editEnv {
+		return 0, editEnv(credentials)
+	}
+	data, err := os.ReadFile(credentials)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return 0, err
+	}
+	envNames, env, err := parseEnv(string(data))
+	if err != nil {
+		return 0, fmt.Errorf("%s: %w", credentials, err)
+	}
+
 	if err := checkName("flavour", o.flavour, flavours); err != nil {
 		return 0, err
 	}
@@ -93,7 +115,10 @@ func run(args []string) (int, error) {
 	if err := ensureNetwork(network); err != nil {
 		return 0, err
 	}
-	return runAgent(project, filepath.Join(home, ".config", "agent-bound"), o)
+	if len(envNames) > 0 {
+		fmt.Fprintln(os.Stderr, "Passing", strings.Join(envNames, ", "))
+	}
+	return runAgent(project, configDir, env, o)
 }
 
 // ensureNetwork creates the network if it is missing. Containers on it reach
@@ -205,7 +230,7 @@ func build(steps []buildStep, hash string, rebuild bool) error {
 	return nil
 }
 
-func runAgent(project, configDir string, o options) (int, error) {
+func runAgent(project, configDir, env string, o options) (int, error) {
 	link, _ := os.Readlink("/etc/localtime") // empty if it is not a link
 	c := container{
 		project: project, flavour: o.flavour, agent: o.agent, agentArgs: o.agentArgs,
@@ -213,6 +238,7 @@ func runAgent(project, configDir string, o options) (int, error) {
 		zone:     timeZone(os.Getenv("TZ"), link),
 		terminal: isTerminal(os.Stdin) && isTerminal(os.Stdout),
 		ports:    o.ports,
+		envFile:  env != "",
 	}
 	if !o.allowEnv {
 		hide, tracked, err := findEnvFiles(project)
@@ -243,6 +269,15 @@ func runAgent(project, configDir string, o options) (int, error) {
 	// Leave Ctrl-C to the agent. Catching it, unlike ignoring it, does not
 	// carry over to the docker process.
 	signal.Notify(make(chan os.Signal, 1), os.Interrupt)
+
+	if c.envFile {
+		r, err := pipe(env)
+		if err != nil {
+			return 0, err
+		}
+		defer r.Close()
+		cmd.ExtraFiles = []*os.File{r} // becomes file descriptor 3
+	}
 
 	err = cmd.Run()
 	var exit *exec.ExitError

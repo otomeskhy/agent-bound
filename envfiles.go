@@ -56,7 +56,8 @@ func isEnvName(name string) bool {
 
 func inGit(path string) bool {
 	dir, name := filepath.Split(path)
-	return exec.Command("git", "--literal-pathspecs", "-C", dir, "ls-files", "--error-unmatch", "--", name).Run() == nil
+	// The agent can edit the project's git settings: fsmonitor names a program to run.
+	return exec.Command("git", "-c", "core.fsmonitor=false", "--literal-pathspecs", "-C", dir, "ls-files", "--error-unmatch", "--", name).Run() == nil
 }
 
 // statAll and replaced tell whether a file was swapped for another one, which

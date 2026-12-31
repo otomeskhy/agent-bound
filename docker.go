@@ -147,9 +147,14 @@ var notAllowedInVolume = regexp.MustCompile(`[^a-zA-Z0-9_.-]`)
 
 // volumeName is unique per project and agent, so homes are never shared.
 func volumeName(project, agent string) string {
+	return "agent-bound-" + agent + "-" + projectID(project)
+}
+
+// projectID is readable, and differs for folders with the same name.
+func projectID(project string) string {
 	folder := notAllowedInVolume.ReplaceAllString(filepath.Base(project), "-")
 	hash := sha256.Sum256([]byte(project))
-	return fmt.Sprintf("agent-bound-%s-%s-%x", agent, folder, hash[:6])
+	return fmt.Sprintf("%s-%x", folder, hash[:6])
 }
 
 // container is what one run needs.
@@ -161,6 +166,7 @@ type container struct {
 	ports                   []port
 	hide                    []string // files in the project to cover with the empty one
 	empty                   string
+	envFile                 bool // read variables from file descriptor 3
 }
 
 func runArgs(c container) []string {
@@ -188,6 +194,9 @@ func runArgs(c container) []string {
 	}
 	if c.zone != "" {
 		args = append(args, "-e", "TZ="+c.zone)
+	}
+	if c.envFile {
+		args = append(args, "--env-file", "/dev/fd/3")
 	}
 	for _, p := range c.ports {
 		args = append(args, "-p", fmt.Sprintf("127.0.0.1:%d:%d", p.mac, p.container)) // only this Mac

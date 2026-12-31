@@ -97,3 +97,25 @@ func TestEmptyFile(t *testing.T) {
 		t.Errorf("folder: got %v, %v; want it private", info, err)
 	}
 }
+
+// The agent can edit the project's git settings, so git must not run programs
+// named there on the Mac.
+func TestInGitRunsNothingFromTheProject(t *testing.T) {
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "marker")
+	script := filepath.Join(dir, "script")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\ntouch '"+marker+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(dir, "repo")
+	write(t, filepath.Join(repo, ".env"), "x")
+	git(t, "init", "-q", repo)
+	git(t, "-C", repo, "add", ".env")
+	git(t, "-C", repo, "config", "core.fsmonitor", script)
+	if !inGit(filepath.Join(repo, ".env")) {
+		t.Error("tracked file not recognised")
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("git ran a program from the project's settings")
+	}
+}

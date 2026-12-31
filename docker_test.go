@@ -171,6 +171,7 @@ func TestRunArgs(t *testing.T) {
 		gitName: "Me", gitEmail: "me@example.com", zone: "Europe/Amsterdam", terminal: true,
 		ports: []port{{3000, 3000}, {8081, 8080}},
 		empty: "/Users/me/.config/agent-bound/empty", hide: []string{".env", "apps/web/.env"},
+		envFile: true,
 	})
 	want := []string{
 		"run", "--rm", "-it", "--init",
@@ -186,6 +187,7 @@ func TestRunArgs(t *testing.T) {
 		"-e", "GIT_AUTHOR_NAME=Me", "-e", "GIT_COMMITTER_NAME=Me",
 		"-e", "GIT_AUTHOR_EMAIL=me@example.com", "-e", "GIT_COMMITTER_EMAIL=me@example.com",
 		"-e", "TZ=Europe/Amsterdam",
+		"--env-file", "/dev/fd/3",
 		"-p", "127.0.0.1:3000:3000", "-p", "127.0.0.1:8081:8080",
 		"agent-bound/node-claude", "--continue",
 	}

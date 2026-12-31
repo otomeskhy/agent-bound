@@ -33,6 +33,31 @@ Without a terminal, for example in a script, give both flags and use the agent's
 
 The first run builds the image. You sign in to an agent once per project.
 
+## Credentials
+
+Files named `.env` or `.env.<something>` look empty to the agent. Your real files stay as they are, and apps on your Mac keep reading them. Examples such as `.env.example` stay readable, and so do files that are in git, because their content is in the history anyway. `--allow-env` shows the agent everything for one run.
+
+- Exit the agent before you change a `.env`. A program that replaces the file instead of editing it makes it readable for the running agent; agent-bound warns you about that at exit.
+- A `.env` you create while an agent runs is readable until the next start.
+- Credentials in other files are not hidden.
+
+To give agents credentials of their own in a project:
+
+```
+agent-bound --edit-env        # opens a file with NAME=value lines, kept outside the project
+```
+
+Every agent you run on that project gets these as environment variables, Claude Code and Antigravity alike. Apps in the container get them too, which helps those that miss their `.env`. The agent can use them without asking, so pass only what you can afford to lose: made for the agent, with few rights and an end date.
+
+## Ports
+
+```
+agent-bound --flavour node --agent claude --port 3000             # localhost:3000 on your Mac
+agent-bound --flavour node --agent claude --port 8081:8080        # localhost:8081 leads to 8080 in the container
+```
+
+Only your Mac can connect. The server in the container must listen on all addresses (`0.0.0.0`), for example `vite --host`; otherwise you get an empty reply. While a port is open, agents in other projects can reach it too, through `host.docker.internal`.
+
 ## What is kept
 
 The container is deleted when the agent exits. Two things stay: your project folder, and a Docker volume with that agent's login, settings and history for that project. Tools the agent installs with `npm install -g`, `pnpm add -g` or `go install` are kept in the volume too. Volumes are never shared between projects or agents. Your Mac's own `~/.claude` is not used.
@@ -58,12 +83,11 @@ Copy an existing one. Install as `root` and outside `/home/agent`, which the vol
 agent-bound protects your Mac from an agent's mistakes. It is not built to contain deliberately malicious code.
 
 - Changes to the project are real. The agent can alter git hooks or scripts that you later run on your Mac.
-- The agent has full internet access. It can reach services on your Mac, including local databases that need no password, and Docker itself if you switched on its TCP port. It can read its own login and any secrets in the project.
+- The agent has full internet access. It can reach services on your Mac, including local databases that need no password, and Docker itself if you switched on its TCP port. It can read its own login, the credentials you pass and any secrets in the project that are not in a `.env`.
 - Running on a folder that contains several projects gives the agent the files of all of them.
 - Two runs of the same agent on the same project share history and login. Different agents on the same project share only the project files.
-- It refuses your home folder, `~/Library` and hidden folders in your home, such as `~/.ssh`.
+- It refuses your home folder, `~/Library` hidden folders in your home, such as `~/.ssh`, and any folder that holds agent-bound's own credentials.
 - The agent can commit, using your git name and email, but has no SSH keys. Push from your Mac.
-- Ports are not published, so you cannot open a dev server from the container in your browser.
 - Dependencies with native binaries, such as some in `node_modules`, differ between macOS and Linux. You may need to reinstall them when switching.
 - Git worktrees whose main repository is outside the project folder do not work.
 
