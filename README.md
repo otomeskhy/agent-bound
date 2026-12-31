@@ -35,11 +35,13 @@ The first run builds the image. You sign in to an agent once per project.
 
 ## Credentials
 
-Files named `.env` or `.env.<something>` look empty to the agent. Your real files stay as they are, and apps on your Mac keep reading them. Examples such as `.env.example` stay readable, and so do files that are in git, because their content is in the history anyway. `--allow-env` shows the agent everything for one run.
+Files named `.env` or `.env.<something>` look empty to the agent. Your real files stay as they are, and apps on your Mac keep reading them. Examples such as `.env.example` stay readable. `--allow-env` shows the agent everything for one run.
 
 - Exit the agent before you change a `.env`. A program that replaces the file instead of editing it makes it readable for the running agent; agent-bound warns you about that at exit.
 - A `.env` you create while an agent runs is readable until the next start.
+- If git tracks your `.env`, the agent can still find it in the history, and git shows the file as emptied in the container. Check that the agent does not commit that, or use `--allow-env`.
 - Credentials in other files are not hidden.
+- This keeps agents from coming across your keys. One that looks for them on purpose can get around it, for example by reading `.ENV`, which is the same file on most Macs.
 
 To give agents credentials of their own in a project:
 
@@ -86,7 +88,7 @@ agent-bound protects your Mac from an agent's mistakes. It is not built to conta
 - The agent has full internet access. It can reach services on your Mac, including local databases that need no password, and Docker itself if you switched on its TCP port. It can read its own login, the credentials you pass and any secrets in the project that are not in a `.env`.
 - Running on a folder that contains several projects gives the agent the files of all of them.
 - Two runs of the same agent on the same project share history and login. Different agents on the same project share only the project files.
-- It refuses your home folder, `~/Library` hidden folders in your home, such as `~/.ssh`, and any folder that holds agent-bound's own credentials.
+- It refuses your home folder, `~/Library`, hidden folders in your home, such as `~/.ssh`, and any folder that holds agent-bound's own credentials.
 - The agent can commit, using your git name and email, but has no SSH keys. Push from your Mac.
 - Dependencies with native binaries, such as some in `node_modules`, differ between macOS and Linux. You may need to reinstall them when switching.
 - Git worktrees whose main repository is outside the project folder do not work.

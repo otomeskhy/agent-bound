@@ -2,7 +2,6 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -17,18 +16,11 @@ func write(t *testing.T, path, content string) {
 	}
 }
 
-func git(t *testing.T, args ...string) {
-	t.Helper()
-	if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
-		t.Fatalf("git %v: %v: %s", args, err, out)
-	}
-}
-
 func TestFindEnvFiles(t *testing.T) {
 	dir := t.TempDir()
 	at := func(name string) string { return filepath.Join(dir, name) }
 	for _, name := range []string{
-		".env", ".env.local", "apps/web/.env", "in-git/.env", "in-git/.env.local", // wanted
+		".env", ".env.local", "apps/web/.env", "closed/.env", // wanted, except for the last
 		".env.example", ".env.sample", ".env.template", ".env.dist", ".env.local.example", ".envrc", "env",
 		".git/.env", "node_modules/x/.env", "vendor/.env", "venv/.env/lib.py", "secret",
 	} {
@@ -37,26 +29,31 @@ func TestFindEnvFiles(t *testing.T) {
 	symlink(t, "secret", at(".env.link"))
 	symlink(t, "missing", at(".env.broken"))
 	symlink(t, "apps", at(".env.folder"))
-	git(t, "init", "-q", at("in-git"))
-	git(t, "-C", at("in-git"), "add", ".env")
+	os.Chmod(at("closed"), 0)
+	defer os.Chmod(at("closed"), 0o700)
 
-	hide, tracked, err := findEnvFiles(dir)
+	hide, unread, err := findEnvFiles(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{".env", ".env.link", ".env.local", "apps/web/.env", "in-git/.env.local"}; !slices.Equal(hide, want) {
+	if want := []string{".env", ".env.link", ".env.local", "apps/web/.env"}; !slices.Equal(hide, want) {
 		t.Errorf("hide: got %q, want %q", hide, want)
 	}
-	if want := []string{"in-git/.env"}; !slices.Equal(tracked, want) {
-		t.Errorf("tracked: got %q, want %q", tracked, want)
+	if want := []string{"closed"}; !slices.Equal(unread, want) {
+		t.Errorf("unread: got %q, want %q", unread, want)
 	}
 }
 
+// Docker reads only the first line of a mount, and would then mount the empty
+// file somewhere else and writable.
 func TestFindEnvFilesRefusesPathsDockerCannotMount(t *testing.T) {
-	dir := t.TempDir()
-	write(t, filepath.Join(dir, "a,b", ".env"), "")
-	if _, _, err := findEnvFiles(dir); err == nil || !strings.Contains(err.Error(), "a,b/.env") {
-		t.Errorf("got %v, want an error naming the file", err)
+	for _, folder := range []string{"a,b", `a"b`, "a\nb", "a\x1b[2Kb"} {
+		dir := t.TempDir()
+		write(t, filepath.Join(dir, folder, ".env"), "")
+		_, _, err := findEnvFiles(dir)
+		if err == nil || !strings.Contains(err.Error(), "b/.env") || strings.ContainsAny(err.Error(), "\n\x1b") {
+			t.Errorf("%q: got %v, want an error with the quoted name", folder, err)
+		}
 	}
 }
 
@@ -95,27 +92,5 @@ func TestEmptyFile(t *testing.T) {
 	}
 	if info, err := os.Stat(dir); err != nil || info.Mode().Perm() != 0o700 {
 		t.Errorf("folder: got %v, %v; want it private", info, err)
-	}
-}
-
-// The agent can edit the project's git settings, so git must not run programs
-// named there on the Mac.
-func TestInGitRunsNothingFromTheProject(t *testing.T) {
-	dir := t.TempDir()
-	marker := filepath.Join(dir, "marker")
-	script := filepath.Join(dir, "script")
-	if err := os.WriteFile(script, []byte("#!/bin/sh\ntouch '"+marker+"'\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	repo := filepath.Join(dir, "repo")
-	write(t, filepath.Join(repo, ".env"), "x")
-	git(t, "init", "-q", repo)
-	git(t, "-C", repo, "add", ".env")
-	git(t, "-C", repo, "config", "core.fsmonitor", script)
-	if !inGit(filepath.Join(repo, ".env")) {
-		t.Error("tracked file not recognised")
-	}
-	if _, err := os.Stat(marker); err == nil {
-		t.Error("git ran a program from the project's settings")
 	}
 }

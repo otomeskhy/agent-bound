@@ -241,7 +241,7 @@ func runAgent(project, configDir, env string, o options) (int, error) {
 		envFile:  env != "",
 	}
 	if !o.allowEnv {
-		hide, tracked, err := findEnvFiles(project)
+		hide, unread, err := findEnvFiles(project)
 		if err != nil {
 			return 0, err
 		}
@@ -252,8 +252,8 @@ func runAgent(project, configDir, env string, o options) (int, error) {
 			}
 			fmt.Fprintln(os.Stderr, "Hiding", strings.Join(hide, ", "))
 		}
-		if len(tracked) > 0 {
-			fmt.Fprintf(os.Stderr, "Not hiding %s: in git, so the agent can read it\n", strings.Join(tracked, ", "))
+		if len(unread) > 0 {
+			fmt.Fprintf(os.Stderr, "Warning: could not look for .env files in %q\n", unread)
 		}
 	}
 	covered, err := statAll(project, c.hide)

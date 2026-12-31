@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 const network = "agent-bound"
@@ -31,8 +32,8 @@ func projectPath(path, home string) (string, error) {
 	if !info.IsDir() {
 		return "", fmt.Errorf("%s is not a folder", project)
 	}
-	if strings.ContainsAny(project, `,"`) {
-		return "", fmt.Errorf("%s: Docker cannot mount a path with a comma or double quote", project)
+	if !mountable(project) {
+		return "", fmt.Errorf("%q: Docker cannot mount a path with a comma, double quote or control character", project)
 	}
 
 	home, err = filepath.EvalSymlinks(home)
@@ -67,6 +68,12 @@ func projectPath(path, home string) (string, error) {
 		}
 	}
 	return project, nil
+}
+
+// mountable is false for paths that would break up a --mount value. After a
+// line break Docker even ignores the rest, such as readonly.
+func mountable(path string) bool {
+	return !strings.ContainsAny(path, `,"`) && !strings.ContainsFunc(path, unicode.IsControl)
 }
 
 type buildStep struct {

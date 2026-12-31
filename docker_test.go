@@ -65,7 +65,7 @@ func TestProjectPathAccepts(t *testing.T) {
 
 func TestProjectPathRefuses(t *testing.T) {
 	home := fakeHome(t)
-	for _, dir := range []string{".ssh", "Library", ".config/nvim", "a,b"} {
+	for _, dir := range []string{".ssh", "Library", ".config/nvim", "a,b", "a\nb"} {
 		mkdir(t, filepath.Join(home, dir))
 	}
 	file := filepath.Join(home, "file")
@@ -89,6 +89,7 @@ func TestProjectPathRefuses(t *testing.T) {
 		filepath.Join(home, "missing"):      "no such file",
 		file:                                "not a folder",
 		filepath.Join(home, "a,b"):          "comma",
+		filepath.Join(home, "a\nb"):         "comma",
 	}
 	// Only meaningful when the filesystem ignores letter case, as on most Macs.
 	otherCase := filepath.Join(filepath.Dir(home), "hOME")

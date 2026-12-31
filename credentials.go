@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 // credentialsFile holds what the user wants agents to have in this project.
@@ -20,10 +21,11 @@ func credentialsFile(configDir, project string) string {
 // Hidden folders in the home folder are refused already, but ~/.config can be
 // a link to somewhere else.
 func checkConfigDir(project, dir string) error {
-	dir, err := filepath.EvalSymlinks(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+	// Create it now, to know where it really is before an agent starts.
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
 	}
+	dir, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return err
 	}
@@ -70,6 +72,9 @@ func parseEnv(text string) (names []string, normalised string, err error) {
 		}
 		if n := len(value); n > 1 && value[0] == value[n-1] && (value[0] == '"' || value[0] == '\'') {
 			value = value[1 : n-1]
+		}
+		if !utf8.ValidString(value) || strings.Contains(value, "\x00") {
+			return nil, "", fmt.Errorf("line %d has characters that are not text", number) // Docker's error would show the value
 		}
 		names = append(names, name)
 		fmt.Fprintf(&out, "%s=%s\n", name, value)

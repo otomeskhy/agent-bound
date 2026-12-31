@@ -27,7 +27,7 @@ func TestParseEnv(t *testing.T) {
 }
 
 func TestParseEnvErrorsHideTheContent(t *testing.T) {
-	for _, line := range []string{"SECRET", "=SECRET", "A SECRET=x", "NAME =SECRET", "1SECRET=x", "export", "A-SECRET=x"} {
+	for _, line := range []string{"SECRET", "=SECRET", "A SECRET=x", "NAME =SECRET", "1SECRET=x", "export", "A-SECRET=x", "SECRET=\xff", "SECRET=\x00"} {
 		_, _, err := parseEnv("OK=1\n" + line + "\n")
 		if err == nil || !strings.Contains(err.Error(), "line 2") || strings.Contains(err.Error(), "SECRET") {
 			t.Errorf("%q: got %v, want an error with the line number and not the content", line, err)
@@ -51,8 +51,12 @@ func TestCheckConfigDir(t *testing.T) {
 	if err := checkConfigDir(filepath.Join(home, "code"), dir); err != nil {
 		t.Errorf("other project: got %v", err)
 	}
-	if err := checkConfigDir(filepath.Join(home, "code"), filepath.Join(home, "missing")); err != nil {
-		t.Errorf("no settings yet: got %v", err)
+	// Also before the folder exists: it could be created while the agent runs.
+	if err := os.RemoveAll(filepath.Join(real, "agent-bound")); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkConfigDir(filepath.Join(home, "dotfiles"), dir); err == nil {
+		t.Error("no settings yet: got no error")
 	}
 }
 

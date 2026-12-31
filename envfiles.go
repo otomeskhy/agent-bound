@@ -4,19 +4,24 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 )
 
-// findEnvFiles lists the .env files in the project, as paths inside it. Those
-// in git are listed apart: hiding them is no use, as their content is in the
-// history, and the agent could commit the empty version.
-func findEnvFiles(project string) (hide, tracked []string, err error) {
-	err = filepath.WalkDir(project, func(path string, d fs.DirEntry, err error) error {
+// findEnvFiles lists the .env files in the project, as paths inside it, and the
+// folders it could not look into. It does not ask git which files it tracks:
+// the agent can edit the project's git settings, and some of those make git
+// run a program.
+func findEnvFiles(project string) (hide, unread []string, err error) {
+	err = filepath.WalkDir(project, func(path string, d fs.DirEntry, walkErr error) error {
+		name, err := filepath.Rel(project, path)
 		if err != nil {
-			return nil // not readable for the user, so not for the agent either
+			return err
+		}
+		if walkErr != nil {
+			unread = append(unread, name)
+			return nil
 		}
 		if d.IsDir() {
 			if slices.Contains([]string{".git", "node_modules", "vendor"}, d.Name()) {
@@ -31,33 +36,19 @@ func findEnvFiles(project string) (hide, tracked []string, err error) {
 		if info, err := os.Stat(path); err != nil || info.IsDir() {
 			return nil
 		}
-		name, err := filepath.Rel(project, path)
-		if err != nil {
-			return err
-		}
-		if inGit(path) {
-			tracked = append(tracked, name)
-			return nil
-		}
-		if strings.ContainsAny(name, `,"`) {
-			return fmt.Errorf("cannot hide %s: Docker cannot mount a path with a comma or double quote; rename it, or use --allow-env", name)
+		if !mountable(name) {
+			return fmt.Errorf("cannot hide %q: Docker cannot mount a path with a comma, double quote or control character; rename it, or use --allow-env", name)
 		}
 		hide = append(hide, name)
 		return nil
 	})
-	return hide, tracked, err
+	return hide, unread, err
 }
 
 func isEnvName(name string) bool {
 	name = strings.ToLower(name) // macOS usually ignores letter case
 	return name == ".env" || strings.HasPrefix(name, ".env.") &&
 		!slices.Contains([]string{".example", ".sample", ".template", ".dist"}, filepath.Ext(name))
-}
-
-func inGit(path string) bool {
-	dir, name := filepath.Split(path)
-	// The agent can edit the project's git settings: fsmonitor names a program to run.
-	return exec.Command("git", "-c", "core.fsmonitor=false", "--literal-pathspecs", "-C", dir, "ls-files", "--error-unmatch", "--", name).Run() == nil
 }
 
 // statAll and replaced tell whether a file was swapped for another one, which
