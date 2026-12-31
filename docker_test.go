@@ -322,11 +322,15 @@ func TestEnsureNetwork(t *testing.T) {
 
 func TestResumeHint(t *testing.T) {
 	want := "agent-bound '/Users/me/my shop' --flavour node --agent claude -- -c\n"
-	if got := resumeHint("/Users/me/my shop", "node", "claude"); !strings.Contains(got, want) {
+	if got := resumeHint("/Users/me/my shop", "node", "claude", nil); !strings.Contains(got, want) {
 		t.Errorf("got %q, want it to contain %q", got, want)
 	}
-	if got := resumeHint("/Users/me/it's", "node", "claude"); !strings.Contains(got, `'/Users/me/it'\''s'`) {
+	if got := resumeHint("/Users/me/it's", "node", "claude", nil); !strings.Contains(got, `'/Users/me/it'\''s'`) {
 		t.Errorf("quote in path not escaped: %q", got)
+	}
+	want = "--agent claude --port 3000 --port 8081:8080 -- -c\n"
+	if got := resumeHint("/p", "node", "claude", []port{{3000, 3000}, {8081, 8080}}); !strings.Contains(got, want) {
+		t.Errorf("got %q, want it to contain %q", got, want)
 	}
 }
 

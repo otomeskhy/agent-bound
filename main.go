@@ -286,7 +286,7 @@ func runAgent(project, configDir, env string, o options) (int, error) {
 	}
 	code := cmd.ProcessState.ExitCode()
 	if c.terminal && code != 125 && wantsHint(o.agentArgs) { // 125: docker could not start the container
-		fmt.Fprint(os.Stderr, resumeHint(project, o.flavour, o.agent))
+		fmt.Fprint(os.Stderr, resumeHint(project, o.flavour, o.agent, o.ports))
 	}
 	if names := replaced(project, covered); len(names) > 0 {
 		fmt.Fprintf(os.Stderr, "\nWarning: %s was replaced while the agent ran, which made it readable. Replace its keys if that matters.\n", strings.Join(names, ", "))

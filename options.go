@@ -153,6 +153,13 @@ func rawTerminal() (restore func(), err error) {
 // port is a port on the Mac and the one in the container it leads to.
 type port struct{ mac, container uint16 }
 
+func (p port) String() string {
+	if p.mac == p.container {
+		return fmt.Sprint(p.mac)
+	}
+	return fmt.Sprintf("%d:%d", p.mac, p.container)
+}
+
 // parsePort accepts only numbers, never an address, because that could open
 // the port to the network.
 func parsePort(s string) (port, error) {

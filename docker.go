@@ -215,9 +215,14 @@ func runArgs(c container) []string {
 // resumeHint corrects the resume command agents print on exit, which only
 // works inside the container. Both agents take -c to continue the latest
 // conversation, which is the one that just ended.
-func resumeHint(project, flavour, agent string) string {
+// It leaves out --allow-env, so that showing .env files stays a choice each time.
+func resumeHint(project, flavour, agent string, ports []port) string {
 	quoted := "'" + strings.ReplaceAll(project, "'", `'\''`) + "'"
-	return fmt.Sprintf("\nTo resume from your Mac, use:\n  agent-bound %s --flavour %s --agent %s -- -c\n", quoted, flavour, agent)
+	flags := fmt.Sprintf("--flavour %s --agent %s", flavour, agent)
+	for _, p := range ports {
+		flags += " --port " + p.String()
+	}
+	return fmt.Sprintf("\nTo resume from your Mac, use:\n  agent-bound %s %s -- -c\n", quoted, flags)
 }
 
 // wantsHint is false for runs like -- --version or -- -p "question", which
