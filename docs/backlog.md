@@ -1,6 +1,6 @@
 # Backlog
 
-Ideas that are not planned yet, with what was decided about them. Updated 2026-12-31. What is being built now is in the newest file in [specs](specs).
+Ideas that are not planned yet, with what was decided about them. Updated 2027-01-01. What is being built now is in the newest file in [specs](specs).
 
 ## Next, if others are going to use it
 
@@ -27,3 +27,4 @@ Ideas that are not planned yet, with what was decided about them. Updated 2026-1
 | Remembering flavour, agent and ports | The resume command covers most of it |
 | Combining flavours, such as node and go | Nobody needed it yet |
 | Hiding more files than `.env`, by a list | Too complicated for what it adds. Files such as `application.yml` mix secrets with settings the agent needs |
+| Sharing a screenshots folder with the container | An ugly workaround: saving each screenshot there is not pasting |
