@@ -550,8 +550,8 @@ func TestProjectPathBelowAFolderThatCannotBeListed(t *testing.T) {
 func TestOldImageHint(t *testing.T) {
 	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
 	for name, tt := range map[string]struct{ inspect, want string }{
-		"29 days":    {"echo 2026-12-02T12:00:00.123456789Z", ""},
-		"30 days":    {"echo 2026-12-01T12:00:00Z", "30 days old"},
+		"6 days":     {"echo 2026-12-24T12:00:00.123456789Z", ""},
+		"7 days":     {"echo 2026-12-24T12:00:00Z", "7 days old"},
 		"missing":    {"exit 1", ""},
 		"unreadable": {"echo", ""},
 		"no date":    {"echo 0001-01-01T00:00:00Z", ""},

@@ -31,7 +31,7 @@ agent-bound --flavour node --agent claude --rebuild        # update the agent an
 
 Without a terminal, for example in a script, give both flags and use the agent's own one-shot mode: `-- -p "question"`.
 
-The first run builds the image. After 30 days, agent-bound reminds you at each start to update it with `--rebuild`. You sign in to an agent once per project.
+The first run builds the image. Agents do not update themselves in the container. After 7 days, agent-bound reminds you at each start to update with `--rebuild`, which keeps your login and history. You sign in to an agent once per project.
 
 ## Credentials
 

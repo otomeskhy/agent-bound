@@ -204,7 +204,7 @@ func imageCurrent(image, hash string) bool {
 	return err == nil && strings.TrimSpace(string(out)) == hash
 }
 
-// oldImageHint suggests --rebuild when the image is a month old, and is empty
+// oldImageHint suggests --rebuild when the image is a week old, and is empty
 // otherwise. Docker keeps the date when it builds from its cache, so this is
 // the age of what is installed.
 func oldImageHint(image string, now time.Time) string {
@@ -217,7 +217,7 @@ func oldImageHint(image string, now time.Time) string {
 		return ""
 	}
 	days := int(now.Sub(created).Hours() / 24)
-	if days < 30 {
+	if days < 7 {
 		return ""
 	}
 	return fmt.Sprintf("This image is %d days old; add --rebuild to update the agent and tools", days)
