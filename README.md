@@ -62,6 +62,12 @@ agent-bound --flavour node --agent claude --port 8081:8080        # localhost:80
 
 Only your Mac can connect. The server in the container must listen on all addresses (`0.0.0.0`), for example `vite --host`; otherwise you get an empty reply. While a port is open, agents in other projects can reach it too, through `host.docker.internal`.
 
+## Pasting images
+
+Copy an image or screenshot on your Mac and press Ctrl+V (not Cmd+V) in Claude Code. Files copied in Finder do not work.
+
+Only images reach the container, never text. But the agent can ask for the image at any time while it runs, not only when you press Ctrl+V, so it could also see a screenshot of a password. `--no-clipboard` turns this off for one run.
+
 ## What is kept
 
 The container is deleted when the agent exits. Two things stay: your project folder, and a Docker volume with that agent's login, settings and history for that project. Tools the agent installs with `npm install -g`, `pnpm add -g` or `go install` are kept in the volume too. Volumes are never shared between projects or agents. Your Mac's own `~/.claude` is not used.

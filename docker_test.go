@@ -323,18 +323,22 @@ func TestEnsureNetwork(t *testing.T) {
 
 func TestResumeHint(t *testing.T) {
 	lines := "\nThe agent's own resume command only works inside the container.\n-----\nTo resume from your Mac, use:\n  agent-bound "
-	if got := resumeHint("/p", "node", "claude", nil); !strings.HasPrefix(got, lines) {
+	if got := resumeHint("/p", "node", "claude", nil, false); !strings.HasPrefix(got, lines) {
 		t.Errorf("got %q, want it to start with %q", got, lines)
 	}
 	want := "agent-bound '/Users/me/my shop' --flavour node --agent claude -- -c\n"
-	if got := resumeHint("/Users/me/my shop", "node", "claude", nil); !strings.Contains(got, want) {
+	if got := resumeHint("/Users/me/my shop", "node", "claude", nil, false); !strings.Contains(got, want) {
 		t.Errorf("got %q, want it to contain %q", got, want)
 	}
-	if got := resumeHint("/Users/me/it's", "node", "claude", nil); !strings.Contains(got, `'/Users/me/it'\''s'`) {
+	if got := resumeHint("/Users/me/it's", "node", "claude", nil, false); !strings.Contains(got, `'/Users/me/it'\''s'`) {
 		t.Errorf("quote in path not escaped: %q", got)
 	}
 	want = "--agent claude --port 3000 --port 8081:8080 -- -c\n"
-	if got := resumeHint("/p", "node", "claude", []port{{3000, 3000}, {8081, 8080}}); !strings.Contains(got, want) {
+	if got := resumeHint("/p", "node", "claude", []port{{3000, 3000}, {8081, 8080}}, false); !strings.Contains(got, want) {
+		t.Errorf("got %q, want it to contain %q", got, want)
+	}
+	want = "--agent claude --no-clipboard -- -c\n"
+	if got := resumeHint("/p", "node", "claude", nil, true); !strings.Contains(got, want) {
 		t.Errorf("got %q, want it to contain %q", got, want)
 	}
 }

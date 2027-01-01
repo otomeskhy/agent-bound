@@ -17,6 +17,7 @@ type options struct {
 	path, flavour, agent string // empty when not given
 	rebuild              bool
 	allowEnv, editEnv    bool
+	noClipboard          bool
 	ports                []port
 	agentArgs            []string // everything after --
 }
@@ -34,6 +35,7 @@ func parseArgs(args []string) (options, error) {
 	fs.BoolVar(&o.rebuild, "rebuild", false, "")
 	fs.BoolVar(&o.allowEnv, "allow-env", false, "")
 	fs.BoolVar(&o.editEnv, "edit-env", false, "")
+	fs.BoolVar(&o.noClipboard, "no-clipboard", false, "")
 	fs.Func("port", "", func(s string) error {
 		p, err := parsePort(s)
 		o.ports = append(o.ports, p)

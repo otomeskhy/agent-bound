@@ -4,6 +4,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"embed"
 	"errors"
 	"flag"
@@ -21,7 +22,7 @@ import (
 //go:embed images
 var images embed.FS
 
-const usage = `Usage: agent-bound [PATH] [--flavour NAME] [--agent NAME] [--port PORT]... [--allow-env] [--rebuild] [-- AGENT_ARGS...]
+const usage = `Usage: agent-bound [PATH] [--flavour NAME] [--agent NAME] [--port PORT]... [--allow-env] [--no-clipboard] [--rebuild] [-- AGENT_ARGS...]
        agent-bound [PATH] --edit-env
 
 Runs a coding agent on a project folder inside a Docker container.
@@ -33,6 +34,7 @@ PATH defaults to the current folder. A missing flavour or agent is asked for.
   --port PORT     open a port of the container on this Mac only: 3000, or
                   8081:8080 for 8081 on the Mac and 8080 in the container
   --allow-env     let the agent read the .env files in the project
+  --no-clipboard  do not let the agent get images from the clipboard
   --edit-env      edit the variables that agents get in this project
   -- AGENT_ARGS   passed to the agent, for example: -- --continue
 `
@@ -298,6 +300,16 @@ func runAgent(project, configDir, env string, o options) (int, error) {
 		}
 		fmt.Fprintln(os.Stderr, "Using a separate node_modules; install packages in the container too")
 	}
+	if c.terminal && !o.noClipboard { // nobody can press Ctrl+V in a script
+		address, stop, err := startClipboard(func(ctx context.Context) []byte { return clipboardImage(ctx, "") })
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "Warning: pasting images will not work:", err)
+		} else {
+			defer stop()
+			env += clipboardVariable + "=" + address + "\n"
+			c.envFile = true
+		}
+	}
 	cmd := exec.Command("docker", runArgs(c)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 
@@ -321,7 +333,7 @@ func runAgent(project, configDir, env string, o options) (int, error) {
 	}
 	code := cmd.ProcessState.ExitCode()
 	if c.terminal && code != 125 && wantsHint(o.agentArgs) { // 125: docker could not start the container
-		fmt.Fprint(os.Stderr, resumeHint(project, o.flavour, o.agent, o.ports))
+		fmt.Fprint(os.Stderr, resumeHint(project, o.flavour, o.agent, o.ports, o.noClipboard))
 	}
 	if names := replaced(project, covered); len(names) > 0 {
 		fmt.Fprintf(os.Stderr, "\nWarning: %s was replaced while the agent ran, which made it readable. Replace its keys if that matters.\n", strings.Join(names, ", "))
