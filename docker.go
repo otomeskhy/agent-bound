@@ -281,7 +281,7 @@ func resumeHint(project, flavour, agent string, ports []port) string {
 	for _, p := range ports {
 		flags += " --port " + p.String()
 	}
-	return fmt.Sprintf("\nTo resume from your Mac, use:\n  agent-bound %s %s -- -c\n", quoted, flags)
+	return fmt.Sprintf("\nThe agent's own resume command only works inside the container. To resume from your Mac, use:\n  agent-bound %s %s -- -c\n", quoted, flags)
 }
 
 // wantsHint is false for runs like -- --version or -- -p "question", which

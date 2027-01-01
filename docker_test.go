@@ -322,6 +322,9 @@ func TestEnsureNetwork(t *testing.T) {
 }
 
 func TestResumeHint(t *testing.T) {
+	if got := resumeHint("/p", "node", "claude", nil); !strings.Contains(got, "only works inside the container") {
+		t.Errorf("%q does not say that the agent's own command fails on the Mac", got)
+	}
 	want := "agent-bound '/Users/me/my shop' --flavour node --agent claude -- -c\n"
 	if got := resumeHint("/Users/me/my shop", "node", "claude", nil); !strings.Contains(got, want) {
 		t.Errorf("got %q, want it to contain %q", got, want)
