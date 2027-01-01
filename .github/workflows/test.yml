@@ -1,5 +1,8 @@
 name: test
-on: [push, pull_request]
+on:
+  push:
+    branches: ["**"] # not tags: their commit is already tested on main
+  pull_request:
 permissions:
   contents: read
 jobs:
