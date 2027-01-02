@@ -64,7 +64,7 @@ Only your Mac can connect. The server in the container must listen on all addres
 
 ## Pasting images
 
-Copy an image or screenshot on your Mac and press Ctrl+V in Claude Code. Files copied in Finder do not work this way.
+Copy an image or screenshot on your Mac and press Ctrl+V in Claude Code or Antigravity. Files copied in Finder do not work this way.
 
 Pasting the path of an image on your Mac works too: agent-bound gives the container a copy, until the agent exits. So you can drag an image into the terminal, one at a time. Cmd+V works if your terminal pastes a path for a copied image, as Rex does; many paste nothing.
 
