@@ -60,3 +60,25 @@ func TestRun(t *testing.T) {
 		t.Errorf("ran on a folder with the credentials: %v\n%s", err, log)
 	}
 }
+
+func TestVersion(t *testing.T) {
+	log := fakeDocker(t, "exit 1")
+	f, err := os.Create(filepath.Join(t.TempDir(), "out"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	stdout := os.Stdout
+	os.Stdout = f
+	defer func() { os.Stdout = stdout }()
+
+	if code, err := run([]string{"--version"}); code != 0 || err != nil {
+		t.Errorf("got %d, %v", code, err)
+	}
+	if out, _ := os.ReadFile(f.Name()); !strings.HasPrefix(string(out), "agent-bound ") || len(strings.Fields(string(out))) != 2 {
+		t.Errorf("got %q", out)
+	}
+	if calls, _ := os.ReadFile(log); len(calls) > 0 {
+		t.Errorf("used docker: %s", calls)
+	}
+}

@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"time"
@@ -24,6 +25,7 @@ var images embed.FS
 
 const usage = `Usage: agent-bound [PATH] [--flavour NAME] [--agent NAME] [--port PORT]... [--allow-env] [--no-image-paste] [--rebuild] [-- AGENT_ARGS...]
        agent-bound [PATH] --edit-env
+       agent-bound --version
 
 Runs a coding agent on a project folder inside a Docker container.
 PATH defaults to the current folder. A missing flavour or agent is asked for.
@@ -37,6 +39,7 @@ PATH defaults to the current folder. A missing flavour or agent is asked for.
   --no-image-paste
                   turn off pasting images
   --edit-env      edit the variables that agents get in this project
+  -v, --version   show the version of agent-bound
   -- AGENT_ARGS   passed to the agent, for example: -- --continue
 `
 
@@ -60,6 +63,14 @@ func run(args []string) (int, error) {
 	}
 	if err != nil {
 		return 0, err
+	}
+	if o.version {
+		version := "(unknown)"
+		if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
+			version = info.Main.Version // the tag it was installed from
+		}
+		fmt.Println("agent-bound", version)
+		return 0, nil
 	}
 
 	home, err := os.UserHomeDir()

@@ -15,7 +15,7 @@ import (
 
 type options struct {
 	path, flavour, agent string // empty when not given
-	rebuild              bool
+	rebuild, version     bool
 	allowEnv, editEnv    bool
 	noImagePaste         bool
 	ports                []port
@@ -33,6 +33,8 @@ func parseArgs(args []string) (options, error) {
 	fs.StringVar(&o.flavour, "flavour", "", "")
 	fs.StringVar(&o.agent, "agent", "", "")
 	fs.BoolVar(&o.rebuild, "rebuild", false, "")
+	fs.BoolVar(&o.version, "version", false, "")
+	fs.BoolVar(&o.version, "v", false, "")
 	fs.BoolVar(&o.allowEnv, "allow-env", false, "")
 	fs.BoolVar(&o.editEnv, "edit-env", false, "")
 	fs.BoolVar(&o.noImagePaste, "no-image-paste", false, "")
