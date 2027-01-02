@@ -34,7 +34,7 @@ PATH defaults to the current folder. A missing flavour or agent is asked for.
   --port PORT     open a port of the container on this Mac only: 3000, or
                   8081:8080 for 8081 on the Mac and 8080 in the container
   --allow-env     let the agent read the .env files in the project
-  --no-clipboard  do not let the agent get images from the clipboard
+  --no-clipboard  turn off pasting images
   --edit-env      edit the variables that agents get in this project
   -- AGENT_ARGS   passed to the agent, for example: -- --continue
 `
@@ -172,7 +172,8 @@ func askIfMissing(in *bufio.Reader, kind, value string, valid []string, def stri
 	if value != "" {
 		return value, nil
 	}
-	restore, err := rawTerminal()
+	// -isig: choose handles Ctrl-C itself, so the terminal is always restored.
+	restore, err := rawTerminal("-icanon", "-echo", "-isig", "min", "1", "time", "0")
 	if err != nil {
 		return "", fmt.Errorf("--%s is required when not running in a terminal", kind)
 	}
@@ -309,6 +310,10 @@ func runAgent(project, configDir, env string, o options) (int, error) {
 			env += clipboardVariable + "=" + address + "\n"
 			c.envFile = true
 		}
+		if c.pasted, err = os.MkdirTemp("", "agent-bound-"); err != nil {
+			return 0, err
+		}
+		defer os.RemoveAll(c.pasted)
 	}
 	cmd := exec.Command("docker", runArgs(c)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
@@ -326,7 +331,17 @@ func runAgent(project, configDir, env string, o options) (int, error) {
 		cmd.ExtraFiles = []*os.File{r} // becomes file descriptor 3
 	}
 
+	restore := func() {}
+	if c.pasted != "" {
+		terminal, stop, err := watchPastes(func(paste string) string { return pastedImage(paste, project, c.pasted) })
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "Warning: pasting the path of an image will not work:", err)
+		} else {
+			cmd.Stdin, restore = terminal, stop
+		}
+	}
 	err = cmd.Run()
+	restore()
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) {
 		return 0, err

@@ -391,6 +391,18 @@ func TestRunArgsWithSeparateModules(t *testing.T) {
 	}
 }
 
+func TestRunArgsWithPastedImages(t *testing.T) {
+	const mount = "target=/pasted"
+	c := container{project: "/Users/me/shop", flavour: "base", agent: "claude"}
+	if got := strings.Join(runArgs(c), " "); strings.Contains(got, mount) {
+		t.Errorf("mounted without a folder: %s", got)
+	}
+	c.pasted = "/tmp/x"
+	if got, want := strings.Join(runArgs(c), " "), "--mount type=bind,source=/tmp/x,"+mount+",readonly "; !strings.Contains(got, want) {
+		t.Errorf("got %s\nwant it to contain %s", got, want)
+	}
+}
+
 func TestNames(t *testing.T) {
 	if got, want := names(images, "images/agents"), []string{"agy", "claude"}; !slices.Equal(got, want) {
 		t.Errorf("agents: got %v, want %v", got, want)

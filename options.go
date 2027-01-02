@@ -132,9 +132,9 @@ func readKey(in *bufio.Reader) (key, error) {
 	}
 }
 
-// rawTerminal makes the terminal pass on every key at once, without showing
-// it. It fails if stdin is not a terminal.
-func rawTerminal() (restore func(), err error) {
+// rawTerminal changes settings of the terminal, to get every key at once. It
+// fails if stdin is not a terminal.
+func rawTerminal(settings ...string) (restore func(), err error) {
 	stty := func(args ...string) (string, error) {
 		cmd := exec.Command("stty", args...)
 		cmd.Stdin = os.Stdin
@@ -145,8 +145,7 @@ func rawTerminal() (restore func(), err error) {
 	if err != nil {
 		return nil, err
 	}
-	// -isig: choose handles Ctrl-C itself, so the terminal is always restored.
-	if _, err := stty("-icanon", "-echo", "-isig", "min", "1", "time", "0"); err != nil {
+	if _, err := stty(settings...); err != nil {
 		return nil, err
 	}
 	return func() { stty(saved) }, nil

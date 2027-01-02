@@ -198,8 +198,9 @@ type container struct {
 	ports                   []port
 	hide                    []string // files in the project to cover with the empty one
 	empty                   string
-	envFile                 bool // read variables from file descriptor 3
-	modules                 bool // give the container its own node_modules
+	envFile                 bool   // read variables from file descriptor 3
+	modules                 bool   // give the container its own node_modules
+	pasted                  string // folder with pasted images, empty for none
 }
 
 // limits apply to every container.
@@ -250,6 +251,9 @@ func runArgs(c container) []string {
 	}
 	for _, name := range c.hide {
 		args = append(args, "--mount", "type=bind,source="+c.empty+",target="+filepath.Join(c.project, name)+",readonly")
+	}
+	if c.pasted != "" {
+		args = append(args, "--mount", "type=bind,source="+c.pasted+",target="+pastedFolder+",readonly")
 	}
 	args = append(args, "--workdir", c.project, "-e", "TERM", "-e", "COLORTERM")
 	if c.gitName != "" {
