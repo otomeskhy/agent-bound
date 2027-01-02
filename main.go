@@ -30,18 +30,17 @@ const usage = `Usage: agent-bound [PATH] [--flavour NAME] [--agent NAME] [--port
 Runs a coding agent on a project folder inside a Docker container.
 PATH defaults to the current folder. A missing flavour or agent is asked for.
 
-  --flavour NAME  tools in the image: %s
-  --agent NAME    agent to run: %s
-  --rebuild       rebuild the image, which also updates the agent and tools
-  --port PORT     open a port of the container on this Mac only: 3000, or
-                  8081:8080 for 8081 on the Mac and 8080 in the container
-  --allow-env     let the agent read the .env files in the project
-  --read-only-git let the agent read the git history, but not commit
-  --no-image-paste
-                  turn off pasting images
-  --edit-env      edit the variables that agents get in this project
-  -v, --version   show the version of agent-bound
-  -- AGENT_ARGS   passed to the agent, for example: -- --continue
+  --flavour NAME    tools in the image: %s
+  --agent NAME      agent to run: %s
+  --rebuild         rebuild the image, which also updates the agent and tools
+  --port PORT       open a port of the container on this Mac only: 3000, or
+                    8081:8080 for 8081 on the Mac and 8080 in the container
+  --allow-env       let the agent read the .env files in the project
+  --edit-env        edit the variables that agents get in this project
+  --read-only-git   let the agent read the git history, but not commit
+  --no-image-paste  turn off pasting images
+  -v, --version     show the version of agent-bound
+  -- AGENT_ARGS     passed to the agent, for example: -- --continue
 `
 
 func main() {
