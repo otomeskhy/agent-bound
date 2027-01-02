@@ -122,8 +122,9 @@ for name in .GIT .git; do
   GIT_DIR=$name git -c user.name=a -c user.email=a@a commit -q --no-verify --allow-empty -m two 2>/dev/null && echo "$name: committed"
 done
 echo x > file && echo "project: written"; rm -f file
+grep -c "read-only" /etc/claude-code/CLAUDE.md
 `, "--read-only-git")
-	if want := "one\nstatus works\nproject: written\n"; out != want || git("rev-parse", "HEAD") != before {
+	if want := "one\nstatus works\nproject: written\n1\n"; out != want || git("rev-parse", "HEAD") != before {
 		t.Errorf("read-only git: got\n%swant\n%s", out, want)
 	}
 

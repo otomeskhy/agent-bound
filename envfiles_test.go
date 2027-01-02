@@ -92,7 +92,7 @@ func TestReplaced(t *testing.T) {
 func TestEmptyFile(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "config", "agent-bound")
 	for _, step := range []string{"missing", "filled"} {
-		path, err := emptyFile(dir)
+		path, err := writeFile(dir, "empty", "")
 		if err != nil {
 			t.Fatal(err)
 		}

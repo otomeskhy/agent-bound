@@ -113,7 +113,7 @@ agent-bound protects your Mac from an agent's mistakes. It is not built to conta
 - Running on a folder that contains several projects gives the agent the files of all of them.
 - Two runs of the same agent on the same project share history and login. Different agents on the same project share only the project files.
 - It refuses your home folder, `~/Library`, hidden folders in your home, such as `~/.ssh`, and any folder that holds agent-bound's own credentials.
-- The agent can commit, using your git name and email, but has no SSH keys. Push from your Mac. With `--read-only-git` it can read the history, but not commit, switch branches or change git hooks. This covers the `.git` folder of the project itself, not other repositories inside it.
+- The agent can commit, using your git name and email, but has no SSH keys. Push from your Mac. With `--read-only-git` it can read the history, but not commit, switch branches or change git hooks; Claude Code and Antigravity are told so, and give you the commands instead. This covers the `.git` folder of the project itself, not other repositories inside it.
 - Other dependencies with native binaries, such as a Python `.venv`, differ between macOS and Linux. You may need to reinstall them when switching.
 - Do not run Gradle on your Mac and in the container at the same time: they share the project's `build` and `.gradle` folders.
 - Git worktrees whose main repository is outside the project folder do not work.

@@ -295,7 +295,7 @@ func runAgent(project, configDir, env string, o options) (int, error) {
 		}
 		c.hide = hide
 		if len(hide) > 0 {
-			if c.empty, err = emptyFile(configDir); err != nil {
+			if c.empty, err = writeFile(configDir, "empty", ""); err != nil {
 				return 0, err
 			}
 			fmt.Fprintln(os.Stderr, "Hiding", strings.Join(hide, ", "))
@@ -311,12 +311,19 @@ func runAgent(project, configDir, env string, o options) (int, error) {
 	for _, p := range c.ports {
 		fmt.Fprintf(os.Stderr, "Opening localhost:%d on your Mac, port %d in the container\n", p.mac, p.container)
 	}
-	if c.modules {
+	if c.readOnlyGit {
+		if c.note, err = writeFile(configDir, "read-only-git.md", readOnlyGitNote); err != nil {
+			return 0, err
+		}
+	}
+	if len(homeFolders(c)) > 0 {
 		prepare := exec.Command("docker", prepareArgs(c)...)
 		prepare.Stderr = os.Stderr
 		if err := prepare.Run(); err != nil {
-			return 0, fmt.Errorf("making a separate node_modules: %w", err)
+			return 0, fmt.Errorf("preparing the home folder: %w", err)
 		}
+	}
+	if c.modules {
 		fmt.Fprintln(os.Stderr, "Using a separate node_modules; install packages in the container too")
 	}
 	if c.terminal && !o.noImagePaste { // nobody can press Ctrl+V in a script

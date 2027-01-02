@@ -200,6 +200,7 @@ type container struct {
 	empty                   string
 	envFile                 bool   // read variables from file descriptor 3
 	readOnlyGit             bool   // the agent can read the history, but not commit
+	note                    string // file that tells the agent about readOnlyGit
 	modules                 bool   // give the container its own node_modules
 	pasted                  string // folder with pasted images, empty for none
 }
@@ -219,6 +220,25 @@ func checkGitFolder(project string) error {
 	return nil
 }
 
+// readOnlyGitNote tells the agent, so that it does not first try and fail. A
+// conversation keeps the note when it is resumed without the flag, hence the
+// last line. The lines at the top are for agy, which needs them.
+const readOnlyGitNote = `---
+trigger: always_on
+---
+The project's .git folder is read-only, because the user started agent-bound with --read-only-git.
+You can read the history, but commands that change it fail, such as git add, commit, switch and stash. Do not try to get around this.
+When something should be committed, give the user the commands to run on their Mac.
+If "test -w .git" succeeds, this no longer applies: the conversation was resumed without the flag.
+`
+
+// notePlaces is where an agent looks for instructions, in addition to the
+// user's own. Other agents get no note.
+var notePlaces = map[string]string{
+	"claude": "/etc/claude-code/CLAUDE.md",
+	"agy":    "/home/agent/.gemini/config/rules/agent-bound.md",
+}
+
 // modulesFolder is where the container's own node_modules is in the home volume.
 const modulesFolder = ".agent-bound/node_modules"
 
@@ -235,13 +255,28 @@ func separateModules(project, flavour string) bool {
 	return errors.Is(err, fs.ErrNotExist) || err == nil && info.IsDir()
 }
 
-// prepareArgs creates modulesFolder, as Docker only mounts one that exists. It
-// uses the agent's image, so that a new volume is filled as usual.
+// homeFolders are the folders that must exist before the agent starts: Docker
+// only mounts a modulesFolder that exists, and the one for the note would
+// belong to root if Docker made it.
+func homeFolders(c container) []string {
+	var folders []string
+	if c.modules {
+		folders = append(folders, "/home/agent/"+modulesFolder)
+	}
+	if place := notePlaces[c.agent]; c.note != "" && strings.HasPrefix(place, "/home/agent/") {
+		folders = append(folders, filepath.Dir(place))
+	}
+	return folders
+}
+
+// prepareArgs creates homeFolders. It uses the agent's image, so that a new
+// volume is filled as usual.
 func prepareArgs(c container) []string {
 	args := append([]string{"run", "--rm"}, limits...)
-	return append(args, "--network", "none",
+	args = append(args, "--network", "none",
 		"--mount", "type=volume,source="+volumeName(c.project, c.agent)+",target=/home/agent",
-		"--entrypoint", "mkdir", imageName(c.flavour, c.agent), "-p", "/home/agent/"+modulesFolder)
+		"--entrypoint", "mkdir", imageName(c.flavour, c.agent), "-p")
+	return append(args, homeFolders(c)...)
 }
 
 func runArgs(c container) []string {
@@ -262,6 +297,9 @@ func runArgs(c container) []string {
 	if c.readOnlyGit {
 		git := filepath.Join(c.project, ".git")
 		args = append(args, "--mount", "type=bind,source="+git+",target="+git+",readonly")
+	}
+	if place := notePlaces[c.agent]; c.note != "" && place != "" {
+		args = append(args, "--mount", "type=bind,source="+c.note+",target="+place+",readonly")
 	}
 	for _, name := range c.hide {
 		args = append(args, "--mount", "type=bind,source="+c.empty+",target="+filepath.Join(c.project, name)+",readonly")

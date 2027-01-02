@@ -415,6 +415,28 @@ func TestRunArgsWithReadOnlyGit(t *testing.T) {
 	}
 }
 
+func TestReadOnlyGitNote(t *testing.T) {
+	for agent, want := range map[string]struct{ mount, folder string }{
+		"claude": {"--mount type=bind,source=/c/note.md,target=/etc/claude-code/CLAUDE.md,readonly ", ""},
+		"agy":    {"--mount type=bind,source=/c/note.md,target=/home/agent/.gemini/config/rules/agent-bound.md,readonly ", "/home/agent/.gemini/config/rules"},
+		"other":  {"", ""},
+	} {
+		c := container{project: "/p", flavour: "base", agent: agent, readOnlyGit: true, note: "/c/note.md"}
+		got := strings.Join(runArgs(c), " ")
+		if !strings.Contains(got, want.mount) || want.mount == "" && strings.Contains(got, "note.md") {
+			t.Errorf("%s: got %s\nwant %q", agent, got, want.mount)
+		}
+		// A folder that Docker makes itself belongs to root.
+		if got := strings.Join(homeFolders(c), " "); got != want.folder {
+			t.Errorf("%s: makes folders %q, want %q", agent, got, want.folder)
+		}
+		c.readOnlyGit, c.note = false, ""
+		if got := strings.Join(runArgs(c), " "); strings.Contains(got, "CLAUDE.md") || strings.Contains(got, "agent-bound.md") || len(homeFolders(c)) > 0 {
+			t.Errorf("%s: a note without being asked for: %s", agent, got)
+		}
+	}
+}
+
 func TestCheckGitFolder(t *testing.T) {
 	home := fakeHome(t)
 	repo, worktree, link, none := filepath.Join(home, "repo"), filepath.Join(home, "worktree"), filepath.Join(home, "link"), filepath.Join(home, "none")

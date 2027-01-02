@@ -98,11 +98,11 @@ func replaced(project string, before map[string]os.FileInfo) []string {
 	return result
 }
 
-// emptyFile returns the file that covers others, and makes sure it is empty.
-func emptyFile(dir string) (string, error) {
+// writeFile returns a file to mount, and makes sure of what is in it.
+func writeFile(dir, name, content string) (string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
-	path := filepath.Join(dir, "empty")
-	return path, os.WriteFile(path, nil, 0o644)
+	path := filepath.Join(dir, name)
+	return path, os.WriteFile(path, []byte(content), 0o644)
 }

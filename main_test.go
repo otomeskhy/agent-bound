@@ -42,6 +42,12 @@ func TestRun(t *testing.T) {
 	mkdir(t, filepath.Join(project, ".git"))
 	if log, _ := start(t, project, "--read-only-git"); !strings.Contains(log, "target="+filepath.Join(project, ".git")+",readonly") {
 		t.Errorf("--read-only-git: .git is not read-only:\n%s", log)
+	} else if !strings.Contains(log, "target=/etc/claude-code/CLAUDE.md,readonly") {
+		t.Errorf("--read-only-git: the agent is not told:\n%s", log)
+	}
+	if log, _ := start(t, project, "--read-only-git", "--agent", "agy"); strings.Index(log, "-p /home/agent/.gemini/config/rules\n") < 0 ||
+		strings.Index(log, "-p /home/agent/.gemini/config/rules\n") > strings.Index(log, "rules/agent-bound.md,readonly") {
+		t.Errorf("--read-only-git: the folder for the note is not made before it is mounted:\n%s", log)
 	}
 
 	write(t, filepath.Join(project, "package.json"), "{}")
