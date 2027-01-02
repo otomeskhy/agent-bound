@@ -2,12 +2,6 @@
 
 Ideas that are not planned yet, with what was decided about them. Updated 2027-01-02. What is being built now is in the newest file in [specs](specs).
 
-## Next, from using it
-
-| Idea | Why | Notes |
-|---|---|---|
-| Cmd+V for images | Some terminals, such as Rex, save a copied image as a temporary file and type its path. Claude Code on the Mac opens that file; in the container it does not exist | Must work without setting up the terminal. To try: notice a pasted path of an image on the Mac, and pass on that image. Could also make dragging an image into the terminal work |
-
 ## Next, if others are going to use it
 
 | Idea | Why | Notes |
