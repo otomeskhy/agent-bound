@@ -98,6 +98,34 @@ node -e 'const s = require("http").createServer((q, r) => { r.setHeader("connect
 	if entries, err := os.ReadDir(filepath.Join(project, "node_modules")); err != nil || len(entries) > 0 {
 		t.Errorf("the real node_modules is not empty: %v, %v", entries, err)
 	}
+	git := func(args ...string) string {
+		out, err := exec.Command("git", append([]string{"-C", project, "-c", "user.name=t", "-c", "user.email=t@t"}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+		return string(out)
+	}
+	git("init", "-q")
+	git("commit", "-q", "--allow-empty", "-m", "one")
+	// On Linux the container's user is not the one running this test. Let it
+	// write, so that only the mount can stop it.
+	if out, err := exec.Command("chmod", "-R", "a+rwX", filepath.Join(project, ".git")).CombinedOutput(); err != nil {
+		t.Fatal(err, string(out))
+	}
+	before := git("rev-parse", "HEAD")
+	out = inContainer(t, project, `
+git log --format=%s
+git status > /dev/null && echo "status works"
+for name in .GIT .git; do
+  (echo x > $name/hooks/pre-commit) 2>/dev/null && echo "$name: changed a hook"
+  GIT_DIR=$name git -c user.name=a -c user.email=a@a commit -q --no-verify --allow-empty -m two 2>/dev/null && echo "$name: committed"
+done
+echo x > file && echo "project: written"; rm -f file
+`, "--read-only-git")
+	if want := "one\nstatus works\nproject: written\n"; out != want || git("rev-parse", "HEAD") != before {
+		t.Errorf("read-only git: got\n%swant\n%s", out, want)
+	}
+
 	// What the real xclip says, as agents may look for it.
 	none := func(target string) string { return "Error: target " + target + " not available\n 1\n" }
 	// The clipboard itself exists only on a Mac, so a server takes its place.

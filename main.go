@@ -23,7 +23,7 @@ import (
 //go:embed images
 var images embed.FS
 
-const usage = `Usage: agent-bound [PATH] [--flavour NAME] [--agent NAME] [--port PORT]... [--allow-env] [--no-image-paste] [--rebuild] [-- AGENT_ARGS...]
+const usage = `Usage: agent-bound [PATH] [--flavour NAME] [--agent NAME] [--port PORT]... [--allow-env] [--read-only-git] [--no-image-paste] [--rebuild] [-- AGENT_ARGS...]
        agent-bound [PATH] --edit-env
        agent-bound --version
 
@@ -36,6 +36,7 @@ PATH defaults to the current folder. A missing flavour or agent is asked for.
   --port PORT     open a port of the container on this Mac only: 3000, or
                   8081:8080 for 8081 on the Mac and 8080 in the container
   --allow-env     let the agent read the .env files in the project
+  --read-only-git let the agent read the git history, but not commit
   --no-image-paste
                   turn off pasting images
   --edit-env      edit the variables that agents get in this project
@@ -89,6 +90,11 @@ func run(args []string) (int, error) {
 	credentials := credentialsFile(configDir, project)
 	if o.editEnv {
 		return 0, editEnv(credentials)
+	}
+	if o.readOnlyGit {
+		if err := checkGitFolder(project); err != nil {
+			return 0, err
+		}
 	}
 	data, err := os.ReadFile(credentials)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -273,11 +279,12 @@ func runAgent(project, configDir, env string, o options) (int, error) {
 	c := container{
 		project: project, flavour: o.flavour, agent: o.agent, agentArgs: o.agentArgs,
 		gitName: gitConfig(project, "user.name"), gitEmail: gitConfig(project, "user.email"),
-		zone:     timeZone(os.Getenv("TZ"), link),
-		terminal: isTerminal(os.Stdin) && isTerminal(os.Stdout),
-		ports:    o.ports,
-		envFile:  env != "",
-		modules:  separateModules(project, o.flavour),
+		zone:        timeZone(os.Getenv("TZ"), link),
+		terminal:    isTerminal(os.Stdin) && isTerminal(os.Stdout),
+		ports:       o.ports,
+		envFile:     env != "",
+		modules:     separateModules(project, o.flavour),
+		readOnlyGit: o.readOnlyGit,
 	}
 	if !o.allowEnv {
 		hide, unread, err := findEnvFiles(project)
@@ -360,7 +367,7 @@ func runAgent(project, configDir, env string, o options) (int, error) {
 	}
 	code := cmd.ProcessState.ExitCode()
 	if c.terminal && code != 125 && wantsHint(o.agentArgs) { // 125: docker could not start the container
-		fmt.Fprint(os.Stderr, resumeHint(project, o.flavour, o.agent, o.ports, o.noImagePaste))
+		fmt.Fprint(os.Stderr, resumeHint(project, o))
 	}
 	if names := replaced(project, covered); len(names) > 0 {
 		fmt.Fprintf(os.Stderr, "\nWarning: %s was replaced while the agent ran, which made it readable. Replace its keys if that matters.\n", strings.Join(names, ", "))

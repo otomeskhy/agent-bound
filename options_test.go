@@ -23,6 +23,7 @@ func TestParseArgs(t *testing.T) {
 		{"env flags", []string{"--allow-env", "--edit-env"}, options{allowEnv: true, editEnv: true}},
 		{"version", []string{"--version"}, options{version: true}},
 		{"version, short", []string{"-v"}, options{version: true}},
+		{"read-only git", []string{"--read-only-git"}, options{readOnlyGit: true}},
 		{"no image paste", []string{"--no-image-paste"}, options{noImagePaste: true}},
 		{"agent args untouched", []string{"--agent", "claude", "--", "--rebuild", "x"}, options{agent: "claude", agentArgs: []string{"--rebuild", "x"}}},
 	}

@@ -36,6 +36,14 @@ func TestRun(t *testing.T) {
 		t.Errorf("--allow-env: the file is still covered, or nothing ran:\n%s", log)
 	}
 
+	if log, err := start(t, project, "--read-only-git"); err == nil || strings.Contains(log, "run ") || strings.Contains(log, "build ") {
+		t.Errorf("--read-only-git without a .git: got %v\n%s", err, log)
+	}
+	mkdir(t, filepath.Join(project, ".git"))
+	if log, _ := start(t, project, "--read-only-git"); !strings.Contains(log, "target="+filepath.Join(project, ".git")+",readonly") {
+		t.Errorf("--read-only-git: .git is not read-only:\n%s", log)
+	}
+
 	write(t, filepath.Join(project, "package.json"), "{}")
 	write(t, filepath.Join(project, "node_modules", "x", "keys"), "KEY=x")
 	symlink(t, "node_modules/x/keys", filepath.Join(project, ".env.x"))

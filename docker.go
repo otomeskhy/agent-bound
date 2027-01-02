@@ -199,6 +199,7 @@ type container struct {
 	hide                    []string // files in the project to cover with the empty one
 	empty                   string
 	envFile                 bool   // read variables from file descriptor 3
+	readOnlyGit             bool   // the agent can read the history, but not commit
 	modules                 bool   // give the container its own node_modules
 	pasted                  string // folder with pasted images, empty for none
 }
@@ -207,6 +208,15 @@ type container struct {
 var limits = []string{
 	"--cap-drop", "ALL", "--security-opt", "no-new-privileges",
 	"--pids-limit", "4096", // stops a fork bomb, far above normal use
+}
+
+// checkGitFolder refuses what --read-only-git cannot protect, such as a
+// worktree, which keeps its history somewhere else.
+func checkGitFolder(project string) error {
+	if info, err := os.Lstat(filepath.Join(project, ".git")); err != nil || !info.IsDir() {
+		return fmt.Errorf("--read-only-git needs a .git folder in %s", project)
+	}
+	return nil
 }
 
 // modulesFolder is where the container's own node_modules is in the home volume.
@@ -249,6 +259,10 @@ func runArgs(c container) []string {
 	if c.modules {
 		args = append(args, "--mount", volume+",target="+filepath.Join(c.project, "node_modules")+",volume-subpath="+modulesFolder)
 	}
+	if c.readOnlyGit {
+		git := filepath.Join(c.project, ".git")
+		args = append(args, "--mount", "type=bind,source="+git+",target="+git+",readonly")
+	}
 	for _, name := range c.hide {
 		args = append(args, "--mount", "type=bind,source="+c.empty+",target="+filepath.Join(c.project, name)+",readonly")
 	}
@@ -279,14 +293,17 @@ func runArgs(c container) []string {
 // works inside the container. Both agents take -c to continue the latest
 // conversation, which is the one that just ended.
 // It leaves out --allow-env, so that showing .env files stays a choice each time.
-func resumeHint(project, flavour, agent string, ports []port, noImagePaste bool) string {
+func resumeHint(project string, o options) string {
 	quoted := "'" + strings.ReplaceAll(project, "'", `'\''`) + "'"
-	flags := fmt.Sprintf("--flavour %s --agent %s", flavour, agent)
-	for _, p := range ports {
+	flags := fmt.Sprintf("--flavour %s --agent %s", o.flavour, o.agent)
+	for _, p := range o.ports {
 		flags += " --port " + p.String()
 	}
-	if noImagePaste {
+	if o.noImagePaste {
 		flags += " --no-image-paste"
+	}
+	if o.readOnlyGit {
+		flags += " --read-only-git"
 	}
 	return fmt.Sprintf("\nThe agent's own resume command only works inside the container.\n-----\nTo resume from your Mac, use:\n  agent-bound %s %s -- -c\n", quoted, flags)
 }

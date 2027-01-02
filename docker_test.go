@@ -323,22 +323,22 @@ func TestEnsureNetwork(t *testing.T) {
 
 func TestResumeHint(t *testing.T) {
 	lines := "\nThe agent's own resume command only works inside the container.\n-----\nTo resume from your Mac, use:\n  agent-bound "
-	if got := resumeHint("/p", "node", "claude", nil, false); !strings.HasPrefix(got, lines) {
+	if got := resumeHint("/p", options{flavour: "node", agent: "claude"}); !strings.HasPrefix(got, lines) {
 		t.Errorf("got %q, want it to start with %q", got, lines)
 	}
 	want := "agent-bound '/Users/me/my shop' --flavour node --agent claude -- -c\n"
-	if got := resumeHint("/Users/me/my shop", "node", "claude", nil, false); !strings.Contains(got, want) {
+	if got := resumeHint("/Users/me/my shop", options{flavour: "node", agent: "claude"}); !strings.Contains(got, want) {
 		t.Errorf("got %q, want it to contain %q", got, want)
 	}
-	if got := resumeHint("/Users/me/it's", "node", "claude", nil, false); !strings.Contains(got, `'/Users/me/it'\''s'`) {
+	if got := resumeHint("/Users/me/it's", options{flavour: "node", agent: "claude"}); !strings.Contains(got, `'/Users/me/it'\''s'`) {
 		t.Errorf("quote in path not escaped: %q", got)
 	}
 	want = "--agent claude --port 3000 --port 8081:8080 -- -c\n"
-	if got := resumeHint("/p", "node", "claude", []port{{3000, 3000}, {8081, 8080}}, false); !strings.Contains(got, want) {
+	if got := resumeHint("/p", options{flavour: "node", agent: "claude", ports: []port{{3000, 3000}, {8081, 8080}}}); !strings.Contains(got, want) {
 		t.Errorf("got %q, want it to contain %q", got, want)
 	}
-	want = "--agent claude --no-image-paste -- -c\n"
-	if got := resumeHint("/p", "node", "claude", nil, true); !strings.Contains(got, want) {
+	want = "--agent claude --no-image-paste --read-only-git -- -c\n"
+	if got := resumeHint("/p", options{flavour: "node", agent: "claude", noImagePaste: true, readOnlyGit: true}); !strings.Contains(got, want) {
 		t.Errorf("got %q, want it to contain %q", got, want)
 	}
 }
@@ -400,6 +400,36 @@ func TestRunArgsWithPastedImages(t *testing.T) {
 	c.pasted = "/tmp/x"
 	if got, want := strings.Join(runArgs(c), " "), "--mount type=bind,source=/tmp/x,"+mount+",readonly "; !strings.Contains(got, want) {
 		t.Errorf("got %s\nwant it to contain %s", got, want)
+	}
+}
+
+func TestRunArgsWithReadOnlyGit(t *testing.T) {
+	const mount = "--mount type=bind,source=/Users/me/shop/.git,target=/Users/me/shop/.git,readonly"
+	c := container{project: "/Users/me/shop", flavour: "base", agent: "claude"}
+	if got := strings.Join(runArgs(c), " "); strings.Contains(got, ".git") {
+		t.Errorf("read-only without being asked for: %s", got)
+	}
+	c.readOnlyGit = true
+	if got := strings.Join(runArgs(c), " "); !strings.Contains(got, mount) {
+		t.Errorf("got %s\nwant it to contain %s", got, mount)
+	}
+}
+
+func TestCheckGitFolder(t *testing.T) {
+	home := fakeHome(t)
+	repo, worktree, link, none := filepath.Join(home, "repo"), filepath.Join(home, "worktree"), filepath.Join(home, "link"), filepath.Join(home, "none")
+	mkdir(t, filepath.Join(repo, ".git"))
+	write(t, filepath.Join(worktree, ".git"), "gitdir: ../repo/.git/worktrees/x")
+	mkdir(t, link)
+	symlink(t, filepath.Join(repo, ".git"), filepath.Join(link, ".git"))
+	mkdir(t, none)
+	if err := checkGitFolder(repo); err != nil {
+		t.Error(err)
+	}
+	for _, project := range []string{worktree, link, none} {
+		if err := checkGitFolder(project); err == nil || !strings.Contains(err.Error(), "--read-only-git") {
+			t.Errorf("%s: got %v", project, err)
+		}
 	}
 }
 

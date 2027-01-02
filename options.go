@@ -17,6 +17,7 @@ type options struct {
 	path, flavour, agent string // empty when not given
 	rebuild, version     bool
 	allowEnv, editEnv    bool
+	readOnlyGit          bool
 	noImagePaste         bool
 	ports                []port
 	agentArgs            []string // everything after --
@@ -37,6 +38,7 @@ func parseArgs(args []string) (options, error) {
 	fs.BoolVar(&o.version, "v", false, "")
 	fs.BoolVar(&o.allowEnv, "allow-env", false, "")
 	fs.BoolVar(&o.editEnv, "edit-env", false, "")
+	fs.BoolVar(&o.readOnlyGit, "read-only-git", false, "")
 	fs.BoolVar(&o.noImagePaste, "no-image-paste", false, "")
 	fs.Func("port", "", func(s string) error {
 		p, err := parsePort(s)
