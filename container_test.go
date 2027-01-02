@@ -112,6 +112,7 @@ node -e 'const s = require("http").createServer((q, r) => { r.setHeader("connect
 	if out, err := exec.Command("chmod", "-R", "a+rwX", filepath.Join(project, ".git")).CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
+	os.Chmod(project, 0o777)
 	before := git("rev-parse", "HEAD")
 	out = inContainer(t, project, `
 git log --format=%s
