@@ -68,7 +68,7 @@ Copy an image or screenshot on your Mac and press Ctrl+V in Claude Code. Files c
 
 Pasting the path of an image on your Mac works too: agent-bound gives the container a copy, until the agent exits. So you can drag an image into the terminal, one at a time. Cmd+V works if your terminal pastes a path for a copied image, as Rex does; many paste nothing.
 
-Only images reach the container, never text from the clipboard. But with Ctrl+V switched on, the agent can ask for the image at any time while it runs, not only when you press the keys, so it could also see a screenshot of a password. `--no-clipboard` turns off all pasting of images for one run.
+Only images reach the container, never text from the clipboard. But with Ctrl+V switched on, the agent can ask for the image at any time while it runs, not only when you press the keys, so it could also see a screenshot of a password. `--no-image-paste` turns off all pasting of images for one run.
 
 ## What is kept
 

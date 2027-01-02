@@ -337,7 +337,7 @@ func TestResumeHint(t *testing.T) {
 	if got := resumeHint("/p", "node", "claude", []port{{3000, 3000}, {8081, 8080}}, false); !strings.Contains(got, want) {
 		t.Errorf("got %q, want it to contain %q", got, want)
 	}
-	want = "--agent claude --no-clipboard -- -c\n"
+	want = "--agent claude --no-image-paste -- -c\n"
 	if got := resumeHint("/p", "node", "claude", nil, true); !strings.Contains(got, want) {
 		t.Errorf("got %q, want it to contain %q", got, want)
 	}

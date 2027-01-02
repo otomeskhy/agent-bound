@@ -21,7 +21,7 @@ func TestParseArgs(t *testing.T) {
 		{"path between flags", []string{"--flavour", "node", "p", "--rebuild"}, options{path: "p", flavour: "node", rebuild: true}},
 		{"ports", []string{"--port", "3000", "p", "--port", "8081:8080"}, options{path: "p", ports: []port{{3000, 3000}, {8081, 8080}}}},
 		{"env flags", []string{"--allow-env", "--edit-env"}, options{allowEnv: true, editEnv: true}},
-		{"no clipboard", []string{"--no-clipboard"}, options{noClipboard: true}},
+		{"no image paste", []string{"--no-image-paste"}, options{noImagePaste: true}},
 		{"agent args untouched", []string{"--agent", "claude", "--", "--rebuild", "x"}, options{agent: "claude", agentArgs: []string{"--rebuild", "x"}}},
 	}
 	for _, tt := range tests {

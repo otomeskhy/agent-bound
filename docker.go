@@ -279,14 +279,14 @@ func runArgs(c container) []string {
 // works inside the container. Both agents take -c to continue the latest
 // conversation, which is the one that just ended.
 // It leaves out --allow-env, so that showing .env files stays a choice each time.
-func resumeHint(project, flavour, agent string, ports []port, noClipboard bool) string {
+func resumeHint(project, flavour, agent string, ports []port, noImagePaste bool) string {
 	quoted := "'" + strings.ReplaceAll(project, "'", `'\''`) + "'"
 	flags := fmt.Sprintf("--flavour %s --agent %s", flavour, agent)
 	for _, p := range ports {
 		flags += " --port " + p.String()
 	}
-	if noClipboard {
-		flags += " --no-clipboard"
+	if noImagePaste {
+		flags += " --no-image-paste"
 	}
 	return fmt.Sprintf("\nThe agent's own resume command only works inside the container.\n-----\nTo resume from your Mac, use:\n  agent-bound %s %s -- -c\n", quoted, flags)
 }
