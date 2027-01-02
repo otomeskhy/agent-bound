@@ -12,13 +12,22 @@ RUN sed -i '/^if \[ "$(id -u)" -eq 0 \]/,/^export PATH/d' /etc/profile \
 # which only ever gives images.
 COPY --chmod=755 <<'EOF' /usr/local/bin/xclip
 #!/bin/sh
-[ -n "$AGENT_BOUND_CLIPBOARD" ] || exit 1
-image() { curl -fs --noproxy '*' --max-time 30 "$AGENT_BOUND_CLIPBOARD"; }
-case " $* " in
-  *" -o "*" TARGETS "*) image > /dev/null && echo image/png || exit 1 ;;
-  *" -o "*" image/png "*) image || exit 1 ;;
-  *) exit 1 ;;
+image() { [ "$AGENT_BOUND_CLIPBOARD" ] && curl -fs --noproxy '*' --max-time 30 "$AGENT_BOUND_CLIPBOARD"; }
+out= target=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o | -out) out=yes ;;
+    -t | -target) target=$2; shift ;;
+  esac
+  shift
+done
+[ "$out" ] || exit 1 # copying
+case "$target" in
+  TARGETS) image > /dev/null && echo image/png && exit ;;
+  image/png) image && exit ;;
 esac
+echo "Error: target ${target:-STRING} not available" >&2 # as the real one says
+exit 1
 EOF
 ENV LANG=C.UTF-8
 USER agent

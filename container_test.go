@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -97,19 +98,24 @@ node -e 'const s = require("http").createServer((q, r) => { r.setHeader("connect
 	if entries, err := os.ReadDir(filepath.Join(project, "node_modules")); err != nil || len(entries) > 0 {
 		t.Errorf("the real node_modules is not empty: %v, %v", entries, err)
 	}
+	// What the real xclip says, as agents may look for it.
+	none := func(target string) string { return "Error: target " + target + " not available\n 1\n" }
 	// The clipboard itself exists only on a Mac, so a server takes its place.
 	out = inContainer(t, project, `
 node -e 'require("http").createServer((q, r) => { if (q.url != "/image") r.statusCode = 404; r.end(q.url == "/image" ? "png" : "") }).listen(8099); setTimeout(() => process.exit(), 30000)' &
 until curl -s http://127.0.0.1:8099/; do sleep 0.1; done
 ask() { xclip -selection clipboard -o -t "$1" 2>&1; echo " $?"; }
+other() { xclip -t "$1" -selection clipboard -out 2>&1; echo " $?"; }
 export AGENT_BOUND_CLIPBOARD=http://127.0.0.1:8099/image
 ask TARGETS; ask image/png; ask text/plain
+other TARGETS; other image/png
+echo text | xclip -selection clipboard; echo " $?"
 export AGENT_BOUND_CLIPBOARD=http://127.0.0.1:8099/none
 ask TARGETS; ask image/png
 unset AGENT_BOUND_CLIPBOARD
 ask TARGETS; ask image/png
 `)
-	if want := "image/png\n 0\npng 0\n 1\n 1\n 1\n 1\n 1\n"; out != want {
+	if want := "image/png\n 0\npng 0\n" + none("text/plain") + "image/png\n 0\npng 0\n 1\n" + strings.Repeat(none("TARGETS")+none("image/png"), 2); out != want {
 		t.Errorf("xclip: got\n%swant\n%s", out, want)
 	}
 	if out := inContainer(t, project, "cat node_modules/marker"); out != "kept\n" {
